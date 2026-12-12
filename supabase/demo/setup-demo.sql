@@ -3380,22 +3380,32 @@ BEGIN
       (etapa[least(3, array_length(etapa, 1))], 'Instagram — Ortodontia', '(11) 90000-2005', 'lead5@example.com', 'Instagram', 'Sorriso alinhado', 'Aparelho ortodôntico', 4800, prof_ana, 'Enviar orçamento', current_date + 4, 'demo@sorrigo.com.br');
   END IF;
 
-  -- Retornos programados: atrasados, desta semana e dos próximos meses.
+  -- Retornos programados. A maioria em pacientes sem consulta futura (aparecem em
+  -- "precisa voltar"); dois em pacientes que já têm horário (seção "já com consulta").
+  WITH livres AS (
+    SELECT p.id, p.nome, row_number() OVER (ORDER BY p.nome) AS n
+      FROM pacientes p
+     WHERE NOT EXISTS (SELECT 1 FROM agendamentos a WHERE a.paciente_id = p.id AND a.data >= current_date)
+  ), marcados AS (
+    SELECT p.id, p.nome, 100 + row_number() OVER (ORDER BY p.nome) AS n
+      FROM pacientes p
+     WHERE EXISTS (SELECT 1 FROM agendamentos a WHERE a.paciente_id = p.id AND a.data >= current_date)
+  ), todos AS (SELECT * FROM livres UNION ALL SELECT * FROM marcados)
   INSERT INTO retornos (paciente_id, paciente_nome, previsto_para, motivo, prestador, status, contatado_em)
-  SELECT p.id, p.nome, current_date + r.dias, r.motivo, r.prestador, r.status,
+  SELECT t.id, t.nome, current_date + r.dias, r.motivo, r.prestador, r.status,
          CASE WHEN r.contatado THEN now() - interval '2 days' END
     FROM (VALUES
-      (13, -40, 'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
-      (14, -21, 'Revisão de restaurações', 'Dr. Hernani', 'PENDENTE', true),
-      (15, -7,  'Controle pós-canal', 'Dr. Carlos', 'PENDENTE', false),
-      (16, 2,   'Manutenção ortodôntica', 'Dra. Ana', 'PENDENTE', false),
-      (17, 5,   'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
-      (18, 20,  'Revisão de implante', 'Dr. Hernani', 'PENDENTE', false),
-      (19, 45,  'Manutenção ortodôntica', 'Dra. Ana', 'PENDENTE', false),
-      (20, 90,  'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
-      (21, -60, 'Revisão anual', 'Dr. Hernani', 'CONCLUIDO', true)
-    ) AS r(idx, dias, motivo, prestador, status, contatado)
-    JOIN pacientes p ON p.id = pac[r.idx];
+      (1, -40, 'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
+      (2, -21, 'Revisão de restaurações', 'Dr. Hernani', 'PENDENTE', true),
+      (3, -7,  'Controle pós-canal', 'Dr. Carlos', 'PENDENTE', false),
+      (4, 2,   'Manutenção ortodôntica', 'Dra. Ana', 'PENDENTE', false),
+      (5, 5,   'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
+      (6, 20,  'Revisão de implante', 'Dr. Hernani', 'PENDENTE', false),
+      (7, 45,  'Manutenção ortodôntica', 'Dra. Ana', 'PENDENTE', false),
+      (101, 3, 'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
+      (102, -3, 'Revisão anual', 'Dr. Hernani', 'PENDENTE', true)
+    ) AS r(n, dias, motivo, prestador, status, contatado)
+    JOIN todos t ON t.n = r.n;
 
   -- Trabalhos de prótese em cada etapa do laboratório.
   INSERT INTO trabalhos_protese (paciente_id, tipo, dentes, cor, laboratorio, status, enviado_em, previsto_para, instalado_em, custo, observacoes)
