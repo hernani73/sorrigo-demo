@@ -16,7 +16,6 @@ import {
   CalendarCheck,
   CalendarClock,
   FileText,
-  FlaskConical,
   Package,
   RotateCw,
   TrendingDown,
@@ -24,6 +23,7 @@ import {
   UserPlus,
   Wallet,
 } from 'lucide-react';
+import { ProteseDentaria } from '@/components/icones/ProteseDentaria';
 import { Carregando } from '@/components/ui/Carregando';
 import { urlWhatsApp } from '@/lib/demo';
 
@@ -265,7 +265,7 @@ export default function PainelPage() {
           )}
           {dados.protesesAtrasadas > 0 && (
             <Link href="/protese" className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-300 text-rose-800 px-3 py-1.5 rounded-lg">
-              <FlaskConical size={18} /> {dados.protesesAtrasadas} prótese(s) atrasada(s) no laboratório
+              <ProteseDentaria size={18} /> {dados.protesesAtrasadas} prótese(s) atrasada(s) no laboratório
             </Link>
           )}
           {dados.aPagarVencido > 0 && (
