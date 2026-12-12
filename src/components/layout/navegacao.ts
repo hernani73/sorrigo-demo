@@ -14,9 +14,9 @@ import {
   CalendarPlus,
   ShieldCheck,
   RotateCw,
-  FlaskConical,
   type LucideIcon,
 } from 'lucide-react';
+import { ProteseDentaria } from '@/components/icones/ProteseDentaria';
 import { planoLibera, type Plano, type Recurso } from '@/lib/planos';
 
 export interface ItemMenu {
@@ -42,7 +42,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
       { href: '/agenda', rotulo: 'Agenda', descricao: 'Horários do dia e da semana', icone: CalendarDays, sinonimos: 'consultas horarios marcar' },
       { href: '/pacientes', rotulo: 'Pacientes', descricao: 'Cadastro, prontuário e odontograma', icone: Users, sinonimos: 'prontuario ficha odontograma' },
       { href: '/retornos', rotulo: 'Retornos', descricao: 'Quem precisa voltar e ainda não marcou', icone: RotateCw, sinonimos: 'recall revisao profilaxia manutencao' },
-      { href: '/protese', rotulo: 'Prótese', descricao: 'Trabalhos no laboratório', icone: FlaskConical, sinonimos: 'laboratorio coroa protetico envio' },
+      { href: '/protese', rotulo: 'Prótese', descricao: 'Trabalhos no laboratório', icone: ProteseDentaria, sinonimos: 'laboratorio coroa protetico envio' },
       { href: '/assinatura-digital', rotulo: 'Assinatura digital', descricao: 'Assinar com e-CPF / e-CNPJ (ICP-Brasil)', icone: ShieldCheck, sinonimos: 'certificado e-cpf ecpf ecnpj icp birdid assinar pdf' },
       { href: '/exames', rotulo: 'Imagens/iDoc', descricao: 'Radiografias, fotos e documentos', icone: ScanLine, sinonimos: 'raio x exames idoc fotos' },
     ],
