@@ -286,12 +286,14 @@ BEGIN
       (etapa[least(3, array_length(etapa, 1))], 'Instagram — Ortodontia', '(11) 90000-2005', 'lead5@example.com', 'Instagram', 'Sorriso alinhado', 'Aparelho ortodôntico', 4800, prof_ana, 'Enviar orçamento', current_date + 4, 'demo@sorrigo.com.br');
   END IF;
 
-  -- Retornos programados. A maioria em pacientes sem consulta futura (aparecem em
-  -- "precisa voltar"); dois em pacientes que já têm horário (seção "já com consulta").
+  -- Retornos programados. Sete pacientes ficam sem consulta futura (aparecem em
+  -- "precisa voltar"); dois já têm horário (seção "já com consulta").
+  DELETE FROM agendamentos
+   WHERE data >= current_date
+     AND paciente_id IN (SELECT id FROM pacientes ORDER BY nome DESC LIMIT 7);
   WITH livres AS (
-    SELECT p.id, p.nome, row_number() OVER (ORDER BY p.nome) AS n
-      FROM pacientes p
-     WHERE NOT EXISTS (SELECT 1 FROM agendamentos a WHERE a.paciente_id = p.id AND a.data >= current_date)
+    SELECT id, nome, row_number() OVER (ORDER BY nome DESC) AS n
+      FROM pacientes ORDER BY nome DESC LIMIT 7
   ), marcados AS (
     SELECT p.id, p.nome, 100 + row_number() OVER (ORDER BY p.nome) AS n
       FROM pacientes p
