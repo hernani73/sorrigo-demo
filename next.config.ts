@@ -26,12 +26,14 @@ export default function config(phase: string): NextConfig {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    "img-src 'self' data: blob: https://*.supabase.co",
-    "font-src 'self' data:",
-    "style-src 'self' 'unsafe-inline'",
-    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${ehDesenvolvimento ? " 'unsafe-eval'" : ""} https://cdn.jsdelivr.net`,
+    "img-src 'self' data: blob: https://*.supabase.co https://*.memed.com.br",
+    "font-src 'self' data: https://*.memed.com.br",
+    "style-src 'self' 'unsafe-inline' https://*.memed.com.br",
+    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${ehDesenvolvimento ? " 'unsafe-eval'" : ""} https://cdn.jsdelivr.net https://*.memed.com.br`,
     "worker-src 'self' blob:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net https://storage.googleapis.com",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net https://storage.googleapis.com https://*.memed.com.br",
+    // Memed (prescrição digital): módulo carregado por script, com janela interna (iframe).
+    "frame-src https://*.memed.com.br",
   ].join("; ");
 
   // Cabeçalhos de segurança aplicados a todas as páginas e rotas de API.
@@ -50,7 +52,20 @@ export default function config(phase: string): NextConfig {
   return {
     poweredByHeader: false,
     async headers() {
-      return [{ source: "/:path*", headers: cabecalhosSeguranca }];
+      // Links com token (orçamento e confirmação de consulta) e a API: dados de saúde do
+      // paciente não podem ser indexados por buscadores nem vazar o endereço (com o token)
+      // pelo cabeçalho Referer. Vêm depois, então estes valores prevalecem sobre os gerais.
+      const privados = [
+        { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "Cache-Control", value: "no-store" },
+      ];
+      return [
+        { source: "/:path*", headers: cabecalhosSeguranca },
+        { source: "/orcamento/:path*", headers: privados },
+        { source: "/confirmar/:path*", headers: privados },
+        { source: "/api/:path*", headers: privados },
+      ];
     },
     turbopack: {
       rules: {

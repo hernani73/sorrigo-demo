@@ -2,6 +2,7 @@ import { enviarEmail } from '@/lib/enviar-email';
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { deveEnviarEmail, hojeSaoPaulo, type Pagador } from '@/lib/boletos';
+import { moeda } from '@/lib/formatar';
 import { configBoleto } from '@/lib/boletos-servidor';
 import { escaparHtml, identidadeDoEmail } from '@/lib/lembretes';
 
@@ -25,7 +26,7 @@ export async function enviarBoletosPorEmail(supabase: SupabaseClient) {
 
   for (const b of (data ?? []).filter((x) => deveEnviarEmail(x, hoje))) {
     const pagador = b.pagador as Pagador;
-    const valor = Number(b.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const valor = moeda(b.valor);
     const vencimento = String(b.vencimento).split('-').reverse().join('/');
     const aviso = b.segunda_via > 0 ? ' (2ª via com multa e juros; não pague o boleto anterior)' : '';
     const texto = `Olá ${pagador.nome.split(' ')[0]}, segue o seu boleto${aviso}. Parcela ${b.parcela}/${b.total_parcelas}: ${valor}, vencimento ${vencimento}.`;

@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import * as XLSX from 'xlsx';
 import { supabase, buscarTodos } from '@/lib/supabase';
 import {
   ArrowLeft,
@@ -11,6 +10,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
+import { avisar } from '@/lib/avisos';
 
 interface RegistroImportado {
   paciente_id: string | null;
@@ -95,6 +95,8 @@ export default function ImportarProntuariosPage() {
 
     try {
       const buffer = await file.arrayBuffer();
+      // Biblioteca de planilhas carregada só agora, ao abrir o arquivo (~150 KB a menos na tela).
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(buffer, { type: 'array' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const linhas = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
@@ -188,7 +190,7 @@ export default function ImportarProntuariosPage() {
 
       setRegistros(extraidos);
     } catch (err) {
-      alert('Erro ao ler arquivo: ' + ((err instanceof Error && err.message) || 'Formato inválido'));
+      avisar.erro('Erro ao ler arquivo: ' + ((err instanceof Error && err.message) || 'Formato inválido'));
     } finally {
       setProcessando(false);
     }
@@ -214,7 +216,7 @@ export default function ImportarProntuariosPage() {
       const lote = payload.slice(i, i + tamanhoLote);
       const { error } = await supabase.from('odontograma_registros').insert(lote);
       if (error) {
-        alert('Erro ao salvar prontuários: ' + error.message);
+        avisar.erro('Erro ao salvar prontuários: ' + error.message);
         setImportando(false);
         return;
       }

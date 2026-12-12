@@ -29,9 +29,11 @@ export function useRedimensionarAgendamento(
 
     // A grade é redesenhada durante o arraste, então os eventos ficam na janela.
     const mover = (ev: PointerEvent) => {
+      // Os blocos ficam por cima das linhas: procura a linha em toda a pilha sob o ponteiro.
       const linha = document
-        .elementFromPoint(ev.clientX, ev.clientY)
-        ?.closest<HTMLElement>('[data-linha-hora]');
+        .elementsFromPoint(ev.clientX, ev.clientY)
+        .map((el) => el.closest<HTMLElement>('[data-linha-hora]'))
+        .find(Boolean);
       if (!linha?.dataset.linhaHora || linha.dataset.linhaData !== item.data) return;
       const nova = duracaoAteLinha(item.hora_inicio, linha.dataset.linhaHora);
       if (nova !== atual) {

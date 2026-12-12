@@ -4,6 +4,7 @@ import './globals.css';
 import { ProtetorAcesso } from '../components/auth/ProtetorAcesso';
 import { AppShell } from '../components/layout/AppShell';
 import { FaixaDemo } from '../components/layout/FaixaDemo';
+import { CentralAvisos } from '../components/ui/CentralAvisos';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -21,7 +22,6 @@ export const viewport: Viewport = {
   themeColor: '#4048d8',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export default function RootLayout({
@@ -36,6 +36,7 @@ export default function RootLayout({
         <ProtetorAcesso>
           <AppShell>{children}</AppShell>
         </ProtetorAcesso>
+        <CentralAvisos />
       </body>
     </html>
   );

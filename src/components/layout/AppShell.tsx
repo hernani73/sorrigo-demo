@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   ChevronDown,
   DatabaseBackup,
+  CreditCard,
   LogOut,
   Menu,
   Pin,
@@ -28,6 +29,8 @@ import {
   type AcaoRapida,
   type ItemMenu,
 } from './navegacao';
+import { FaixaAssinatura } from './FaixaAssinatura';
+import { Modal } from '@/components/ui/Modal';
 
 // O menu lateral fica só com ícones e abre por cima do conteúdo ao passar o mouse.
 // "Fixado" mantém o menu aberto, ocupando espaço, como antes.
@@ -147,7 +150,11 @@ function MenuLateral({
   );
 }
 
-function BotaoNovo({ plano }: { plano: Plano | null }) {
+/**
+ * Botão "Novo" com as ações rápidas. Na barra superior abre para baixo; no menu lateral
+ * (janela baixa, ver AppShell) vira um item do menu e abre para a direita.
+ */
+function BotaoNovo({ plano, lateral, recolhido }: { plano: Plano | null; lateral?: boolean; recolhido?: boolean }) {
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const acoes: AcaoRapida[] = acoesRapidasParaPlano(plano);
@@ -163,17 +170,31 @@ function BotaoNovo({ plano }: { plano: Plano | null }) {
 
   return (
     <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setAberto((a) => !a)}
-        className="inline-flex items-center gap-1.5 bg-marca-600 hover:bg-marca-700 text-white text-xs font-semibold pl-2.5 pr-2 py-2 baixa:py-1.5 rounded-lg shadow-sm transition-colors"
-      >
-        <Plus size={19} />
-        <span className="hidden sm:inline">Novo</span>
-        <ChevronDown size={16} className="opacity-80" />
-      </button>
+      {lateral ? (
+        <button
+          type="button"
+          onClick={() => setAberto((a) => !a)}
+          title="Novo (agendamento, paciente...)"
+          className={`w-full flex items-center gap-3 rounded-lg h-9 bg-marca-600 hover:bg-marca-700 text-white text-[14px] font-semibold transition-colors ${
+            recolhido ? 'justify-center' : 'px-3'
+          }`}
+        >
+          <Plus className="w-5 h-5 shrink-0" />
+          {!recolhido && <span className="truncate">Novo</span>}
+        </button>
+      ) : (
+          <button
+            type="button"
+            onClick={() => setAberto((a) => !a)}
+            className="inline-flex items-center gap-1.5 bg-marca-600 hover:bg-marca-700 text-white text-xs font-semibold pl-2.5 pr-2 py-2 baixa:py-1.5 rounded-lg shadow-sm transition-colors"
+          >
+            <Plus size={19} />
+            <span className="hidden sm:inline">Novo</span>
+            <ChevronDown size={16} className="opacity-80" />
+          </button>
+      )}
       {aberto && (
-        <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl ring-1 ring-slate-900/10 p-1.5 z-50">
+        <div className={`absolute ${lateral ? 'left-full top-0 ml-2' : 'right-0 mt-1.5'} w-56 bg-white rounded-xl shadow-xl ring-1 ring-slate-900/10 p-1.5 z-50`}>
           {acoes.map((a) => {
             const Icone = a.icone;
             return (
@@ -196,7 +217,17 @@ function BotaoNovo({ plano }: { plano: Plano | null }) {
   );
 }
 
-function MenuUsuario({ usuario, onSair }: { usuario: Usuario | null; onSair: () => void }) {
+function MenuUsuario({
+  usuario,
+  onSair,
+  lateral,
+  recolhido,
+}: {
+  usuario: Usuario | null;
+  onSair: () => void;
+  lateral?: boolean;
+  recolhido?: boolean;
+}) {
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 
@@ -233,36 +264,72 @@ function MenuUsuario({ usuario, onSair }: { usuario: Usuario | null; onSair: () 
 
   return (
     <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setAberto((a) => !a)}
-        title={nome}
-        className="flex items-center gap-2 rounded-full sm:rounded-lg sm:pl-1 sm:pr-2 sm:py-1 baixa:py-0 hover:bg-slate-100 transition-colors"
-      >
-        <span className="w-10 h-10 baixa:w-8 baixa:h-8 rounded-full bg-marca-100 text-marca-700 text-sm font-bold flex items-center justify-center">
-          {iniciais(nome)}
-        </span>
-        <span className="hidden lg:block text-left leading-tight baixa:leading-none max-w-40">
-          <span className="block text-xs font-semibold text-slate-700 truncate">{usuario?.nome || 'Minha conta'}</span>
-          <span className="block text-[12px] text-slate-400 truncate">{usuario?.email}</span>
-        </span>
-        <ChevronDown size={16} className="hidden lg:block text-slate-400" />
-      </button>
+      {lateral ? (
+        <button
+          type="button"
+          onClick={() => setAberto((a) => !a)}
+          title={nome || 'Minha conta'}
+          className={`w-full flex items-center gap-2.5 rounded-lg py-1 text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors ${
+            recolhido ? 'justify-center' : 'px-2'
+          }`}
+        >
+          <span className="w-8 h-8 shrink-0 rounded-full bg-marca-100 text-marca-700 text-sm font-bold flex items-center justify-center">
+            {iniciais(nome)}
+          </span>
+          {!recolhido && (
+            <span className="min-w-0 text-left leading-tight">
+              <span className="block text-xs font-semibold truncate">{usuario?.nome || 'Minha conta'}</span>
+              <span className="block text-[12px] text-slate-400 truncate">{usuario?.email}</span>
+            </span>
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAberto((a) => !a)}
+          title={nome}
+          className="flex items-center gap-2 rounded-full sm:rounded-lg sm:pl-1 sm:pr-2 sm:py-1 baixa:py-0 hover:bg-slate-100 transition-colors"
+        >
+          <span className="w-10 h-10 baixa:w-8 baixa:h-8 rounded-full bg-marca-100 text-marca-700 text-sm font-bold flex items-center justify-center">
+            {iniciais(nome)}
+          </span>
+          <span className="hidden lg:block text-left leading-tight baixa:leading-none max-w-40">
+            <span className="block text-xs font-semibold text-slate-700 truncate">{usuario?.nome || 'Minha conta'}</span>
+            <span className="block text-[12px] text-slate-400 truncate">{usuario?.email}</span>
+          </span>
+          <ChevronDown size={16} className="hidden lg:block text-slate-400" />
+        </button>
+      )}
       {aberto && (
-        <div className="absolute right-0 mt-1.5 w-60 bg-white rounded-xl shadow-xl ring-1 ring-slate-900/10 p-1.5 z-50">
+        <div className={`absolute ${lateral ? 'left-full bottom-0 ml-2' : 'right-0 mt-1.5'} w-60 bg-white rounded-xl shadow-xl ring-1 ring-slate-900/10 p-1.5 z-50`}>
           <div className="px-2.5 py-2 border-b border-slate-100 mb-1">
             <p className="text-xs font-semibold text-slate-700 truncate">{usuario?.nome || 'Minha conta'}</p>
             <p className="text-[13px] text-slate-400 truncate">{usuario?.email}</p>
           </div>
           {desenvolvedor && (
             <Link
-              href="/desenvolvedor/backup"
+              href="/desenvolvedor"
               onClick={() => setAberto(false)}
               className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-slate-700 hover:bg-marca-50 hover:text-marca-800"
             >
-              <DatabaseBackup size={14} /> Backup das clínicas
+              <DatabaseBackup size={14} /> Painel do desenvolvedor
             </Link>
           )}
+          <Link
+            href="/assinatura"
+            onClick={() => setAberto(false)}
+            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-slate-700 hover:bg-marca-50 hover:text-marca-800"
+          >
+            <CreditCard size={14} /> Assinatura e plano
+          </Link>
+          <div className="flex items-center gap-3 px-2.5 py-2 text-[12px] text-slate-500 border-t border-slate-100 mt-1">
+            <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:text-marca-700 hover:underline">
+              Termos de Uso
+            </a>
+            <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="hover:text-marca-700 hover:underline">
+              Privacidade (LGPD)
+            </a>
+          </div>
           <button
             type="button"
             onClick={onSair}
@@ -320,7 +387,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', atalho);
   }, []);
 
-  if (pathname === '/login' || pathname === '/desenvolvedor/backup' || ehRotaPublica(pathname)) {
+  if (pathname === '/login' || pathname === '/desenvolvedor' || pathname === '/desenvolvedor/backup' || ehRotaPublica(pathname)) {
     return <>{children}</>;
   }
 
@@ -371,7 +438,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={`h-16 baixa:h-11 flex items-center border-b border-menu-borda ${expandido ? 'px-4' : 'justify-center'}`}>
             <Marca recolhido={!expandido} />
           </div>
+          {/* Janela baixa: fora da agenda, a busca, o "Novo" e a conta passam para o menu lateral. */}
+          <div className="hidden baixa:block px-2.5 pt-1.5 space-y-1">
+            {pathname !== '/agenda' && (
+              <button
+                type="button"
+                onClick={() => setBuscaAberta(true)}
+                title="Buscar paciente, tela ou ação (Ctrl+K)"
+                className={`w-full flex items-center gap-3 rounded-lg h-9 text-[14px] text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors ${
+                  expandido ? 'px-3' : 'justify-center'
+                }`}
+              >
+                <Search className="w-5 h-5 shrink-0" />
+                {expandido && (
+                  <span className="flex-1 flex items-center justify-between gap-2 min-w-0">
+                    <span className="truncate">Buscar</span>
+                    <kbd className="text-[11px] font-sans px-1 rounded border border-menu-borda text-slate-400">Ctrl K</kbd>
+                  </span>
+                )}
+              </button>
+            )}
+            <BotaoNovo plano={plano} lateral recolhido={!expandido} />
+          </div>
           <MenuLateral pathname={pathname} recolhido={!expandido} plano={plano} onNavegar={() => setSobreMenu(false)} />
+          <div className="hidden baixa:block px-2.5 py-1 border-t border-menu-borda">
+            <MenuUsuario usuario={usuario} onSair={sair} lateral recolhido={!expandido} />
+          </div>
           <button
             type="button"
             onClick={alternarFixado}
@@ -388,7 +480,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Menu em gaveta (celular) */}
       {gavetaAberta && (
-        <div className="md:hidden fixed inset-0 z-50 flex">
+        <Modal onFechar={() => setGavetaAberta(false)} rotulo="Menu" className="md:hidden fixed inset-0 z-50 flex">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setGavetaAberta(false)} />
           <aside className="relative w-72 max-w-[85vw] bg-menu text-white flex flex-col shadow-2xl">
             <div className="h-16 flex items-center justify-between px-4 border-b border-menu-borda">
@@ -399,12 +491,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <MenuLateral pathname={pathname} recolhido={false} plano={plano} onNavegar={() => setGavetaAberta(false)} />
           </aside>
-        </div>
+        </Modal>
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Barra superior */}
-        <header className="h-16 baixa:h-11 bg-white/90 backdrop-blur border-b border-slate-200 flex items-center gap-3 px-3 md:px-5 shrink-0 z-30">
+        <header className="h-16 baixa:hidden bg-white/90 backdrop-blur border-b border-slate-200 flex items-center gap-3 px-3 md:px-5 shrink-0 z-30">
           <button
             type="button"
             onClick={() => setGavetaAberta(true)}
@@ -426,18 +518,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setBuscaAberta(true)}
-            className="ml-auto md:ml-6 flex items-center gap-2 h-11 baixa:h-8 px-3.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-marca-300 text-slate-400 text-xs transition-colors md:flex-1 md:max-w-md"
-            title="Buscar (Ctrl+K)"
-          >
-            <Search size={19} />
-            <span className="hidden md:inline flex-1 text-left truncate">Buscar paciente, tela ou ação...</span>
-            <kbd className="hidden md:inline text-[12px] font-sans px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-500">
-              Ctrl K
-            </kbd>
-          </button>
+          {pathname !== '/agenda' && (
+            <button
+              type="button"
+              onClick={() => setBuscaAberta(true)}
+              className="ml-auto md:ml-6 flex items-center gap-2 h-11 baixa:h-8 px-3.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-marca-300 text-slate-400 text-xs transition-colors md:flex-1 md:max-w-md"
+              title="Buscar (Ctrl+K)"
+            >
+              <Search size={19} />
+              <span className="hidden md:inline flex-1 text-left truncate">Buscar paciente, tela ou ação...</span>
+              <kbd className="hidden md:inline text-[12px] font-sans px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-500">
+                Ctrl K
+              </kbd>
+            </button>
+          )}
 
           <div className="flex items-center gap-2 md:ml-auto">
             <BotaoNovo plano={plano} />
@@ -445,7 +539,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto bg-white pb-16 md:pb-0">{children}</main>
+        <main className="flex-1 overflow-auto bg-white pb-16 md:pb-0">
+          <FaixaAssinatura />
+          {pathname === '/agenda' && (
+            <div className="border-b border-slate-200 bg-white px-3 py-2 sm:px-5">
+              <button
+                type="button"
+                onClick={() => setBuscaAberta(true)}
+                className="flex h-10 w-full max-w-xl items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-left text-sm text-slate-500 transition-colors hover:border-marca-300 hover:bg-white"
+                title="Buscar paciente, tela ou ação (Ctrl+K)"
+              >
+                <Search size={18} className="shrink-0 text-slate-400" />
+                <span className="min-w-0 flex-1 truncate">Buscar paciente, tela ou ação...</span>
+                <kbd className="hidden sm:inline rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-500">
+                  Ctrl K
+                </kbd>
+              </button>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {/* Barra inferior (celular) */}

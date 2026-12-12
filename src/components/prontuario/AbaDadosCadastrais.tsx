@@ -1,23 +1,40 @@
 'use client';
 
-import type { Dispatch, FormEvent, SetStateAction } from 'react';
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useRouter } from 'next/navigation';
 import { Pencil, Save, X } from 'lucide-react';
 import type { Paciente } from '@/types/database';
 import { FotoPacienteMobile } from '@/components/pacientes/FotoPacienteMobile';
-import ExcluirPacienteButton from '@/components/pacientes/ExcluirPacienteButton';
+import ArquivarPacienteButton from '@/components/pacientes/ArquivarPacienteButton';
+import ExcluirPacienteModal from '@/components/pacientes/ExcluirPacienteModal';
+import PrivacidadePaciente from '@/components/pacientes/PrivacidadePaciente';
 import { formatarCPF, formatarTelefone } from '@/lib/cpf';
 import { useConvenios } from '@/lib/gestao';
+import { CamposEndereco } from '@/components/CamposEndereco';
+import { enderecoCompleto, formatarCep } from '@/lib/cep';
+import { idadeEmAnos } from '@/lib/documentos-contratuais';
 
 export interface FormDadosPaciente {
   nome: string;
   cpf: string;
   telefone: string;
   data_nascimento: string;
+  sexo: '' | 'Feminino' | 'Masculino';
   profissao: string;
   endereco: string;
+  numero: string;
+  complemento: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
   alergias: string;
   email: string;
   convenio_id: string;
+  rg: string;
+  cep: string;
+  responsavel_nome: string;
+  responsavel_rg: string;
+  responsavel_cpf: string;
 }
 
 interface AbaDadosCadastraisProps {
@@ -29,9 +46,11 @@ interface AbaDadosCadastraisProps {
   onEditar: (editando: boolean) => void;
   onSalvar: (e: FormEvent) => void;
   onFotoAtualizada: (novaUrl: string) => void;
+  /** Chamado depois de arquivar ou reativar o paciente. */
+  onArquivamentoAlterado: () => void;
 }
 
-/** Aba "Dados Cadastrais" do prontuário: ficha, edição e exclusão do paciente. */
+/** Aba "Dados Cadastrais" do prontuário: ficha, edição e arquivamento do paciente. */
 export function AbaDadosCadastrais({
   paciente,
   formDados,
@@ -41,7 +60,14 @@ export function AbaDadosCadastrais({
   onEditar,
   onSalvar,
   onFotoAtualizada,
+  onArquivamentoAlterado,
 }: AbaDadosCadastraisProps) {
+  const router = useRouter();
+  // Responsável legal só se pede para menor de 18 anos.
+  const idadePaciente = idadeEmAnos(formDados.data_nascimento, new Date());
+  const menorDeIdade = idadePaciente !== null && idadePaciente < 18;
+  const [excluindoAberto, setExcluindoAberto] = useState(false);
+  const [avisoEm, setAvisoEm] = useState<string | null>(null);
   const { convenios } = useConvenios();
   const convenioAtual = convenios.find((c) => c.id === paciente.convenio_id);
   return (
@@ -78,10 +104,10 @@ export function AbaDadosCadastrais({
         <form onSubmit={onSalvar} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
+              <label htmlFor="abadadoscadastrais-nome-completo" className="block font-bold text-slate-700 mb-1">
                 Nome Completo *
               </label>
-              <input
+              <input id="abadadoscadastrais-nome-completo"
                 type="text"
                 required
                 value={formDados.nome}
@@ -91,8 +117,8 @@ export function AbaDadosCadastrais({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">CPF</label>
-              <input
+              <label htmlFor="abadadoscadastrais-cpf" className="block font-bold text-slate-700 mb-1">CPF</label>
+              <input id="abadadoscadastrais-cpf"
                 type="text"
                 placeholder="000.000.000-00"
                 value={formDados.cpf}
@@ -102,10 +128,10 @@ export function AbaDadosCadastrais({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
+              <label htmlFor="abadadoscadastrais-telefone-whatsapp" className="block font-bold text-slate-700 mb-1">
                 Telefone / WhatsApp
               </label>
-              <input
+              <input id="abadadoscadastrais-telefone-whatsapp"
                 type="text"
                 placeholder="(11) 99999-9999"
                 value={formDados.telefone}
@@ -115,10 +141,10 @@ export function AbaDadosCadastrais({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
+              <label htmlFor="abadadoscadastrais-data-de-nascimento" className="block font-bold text-slate-700 mb-1">
                 Data de Nascimento
               </label>
-              <input
+              <input id="abadadoscadastrais-data-de-nascimento"
                 type="date"
                 value={formDados.data_nascimento}
                 onChange={(e) =>
@@ -129,8 +155,21 @@ export function AbaDadosCadastrais({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Profissão</label>
-              <input
+              <label htmlFor="abadadoscadastrais-sexo" className="block font-bold text-slate-700 mb-1">Sexo</label>
+              <select id="abadadoscadastrais-sexo"
+                value={formDados.sexo}
+                onChange={(e) => setFormDados({ ...formDados, sexo: e.target.value as FormDadosPaciente['sexo'] })}
+                className="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
+              >
+                <option value="">Não informado</option>
+                <option value="Feminino">Feminino</option>
+                <option value="Masculino">Masculino</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="abadadoscadastrais-profissao" className="block font-bold text-slate-700 mb-1">Profissão</label>
+              <input id="abadadoscadastrais-profissao"
                 type="text"
                 value={formDados.profissao}
                 onChange={(e) => setFormDados({ ...formDados, profissao: e.target.value })}
@@ -138,24 +177,58 @@ export function AbaDadosCadastrais({
               />
             </div>
 
+            <CamposEndereco
+              valor={formDados}
+              onChange={(p) => setFormDados((f) => ({ ...f, ...p }))}
+              rotuloCls="block font-bold text-slate-700 mb-1"
+              caixaCls="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
+            />
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                Endereço Completo
-              </label>
-              <input
+              <label htmlFor="abadadoscadastrais-rg" className="block font-bold text-slate-700 mb-1">RG</label>
+              <input id="abadadoscadastrais-rg"
                 type="text"
-                placeholder="Rua, número, bairro, cidade"
-                value={formDados.endereco}
-                onChange={(e) => setFormDados({ ...formDados, endereco: e.target.value })}
+                value={formDados.rg}
+                onChange={(e) => setFormDados({ ...formDados, rg: e.target.value })}
                 className="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
               />
             </div>
+            {menorDeIdade && (
+              <>
+            <div>
+              <label htmlFor="abadadoscadastrais-responsavel-legal" className="block font-bold text-slate-700 mb-1">Responsável legal</label>
+              <input id="abadadoscadastrais-responsavel-legal"
+                type="text"
+                value={formDados.responsavel_nome}
+                onChange={(e) => setFormDados({ ...formDados, responsavel_nome: e.target.value })}
+                className="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
+              />
+            </div>
+            <div>
+              <label htmlFor="abadadoscadastrais-rg-do-responsavel" className="block font-bold text-slate-700 mb-1">RG do responsável</label>
+              <input id="abadadoscadastrais-rg-do-responsavel"
+                type="text"
+                value={formDados.responsavel_rg}
+                onChange={(e) => setFormDados({ ...formDados, responsavel_rg: e.target.value })}
+                className="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
+              />
+            </div>
+            <div>
+              <label htmlFor="abadadoscadastrais-cpf-do-responsavel" className="block font-bold text-slate-700 mb-1">CPF do responsável</label>
+              <input id="abadadoscadastrais-cpf-do-responsavel"
+                type="text"
+                value={formDados.responsavel_cpf}
+                onChange={(e) => setFormDados({ ...formDados, responsavel_cpf: e.target.value })}
+                className="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
+              />
+            </div>
+              </>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">E-mail (lembretes e orçamentos)</label>
-              <input
+              <label htmlFor="abadadoscadastrais-e-mail-lembretes-e-orcamentos" className="block font-bold text-slate-700 mb-1">E-mail (lembretes e orçamentos)</label>
+              <input id="abadadoscadastrais-e-mail-lembretes-e-orcamentos"
                 type="email"
                 value={formDados.email}
                 onChange={(e) => setFormDados({ ...formDados, email: e.target.value })}
@@ -163,8 +236,8 @@ export function AbaDadosCadastrais({
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Convênio</label>
-              <select
+              <label htmlFor="abadadoscadastrais-convenio" className="block font-bold text-slate-700 mb-1">Convênio</label>
+              <select id="abadadoscadastrais-convenio"
                 value={formDados.convenio_id}
                 onChange={(e) => setFormDados({ ...formDados, convenio_id: e.target.value })}
                 className="w-full border border-slate-300 rounded px-3 py-1.5 focus:outline-none focus:border-marca-600"
@@ -182,10 +255,10 @@ export function AbaDadosCadastrais({
           </div>
 
           <div>
-            <label className="block font-bold text-red-700 mb-1">
+            <label htmlFor="abadadoscadastrais-alergias-alertas-medicos-exibido-em-dest" className="block font-bold text-red-700 mb-1">
               Alergias / Alertas Médicos (exibido em destaque no topo)
             </label>
-            <input
+            <input id="abadadoscadastrais-alergias-alertas-medicos-exibido-em-dest"
               type="text"
               placeholder="Ex: Alergia a Dipirona, Hipertenso, Diabético..."
               value={formDados.alergias}
@@ -238,12 +311,23 @@ export function AbaDadosCadastrais({
             </span>
           </div>
           <div>
+            <span className="text-slate-400 block">Sexo</span>
+            <span className="font-medium text-slate-800">{paciente.sexo || '-'}</span>
+          </div>
+          <div>
             <span className="text-slate-400 block">Profissão</span>
             <span className="font-medium text-slate-800">{paciente.profissao || '-'}</span>
           </div>
           <div>
+            <span className="text-slate-400 block">RG</span>
+            <span className="font-medium text-slate-800">{paciente.rg || '-'}</span>
+          </div>
+          <div>
             <span className="text-slate-400 block">Endereço</span>
-            <span className="font-medium text-slate-800">{paciente.endereco || '-'}</span>
+            <span className="font-medium text-slate-800">
+              {enderecoCompleto(paciente) || '-'}
+              {paciente.cep ? ` — CEP ${formatarCep(paciente.cep)}` : ''}
+            </span>
           </div>
           <div>
             <span className="text-slate-400 block">E-mail</span>
@@ -262,18 +346,54 @@ export function AbaDadosCadastrais({
         </div>
       )}
 
-      {/* ZONA DE PERIGO: EXCLUSÃO DO PACIENTE */}
+      {/* LGPD: ciência do aviso de privacidade e cópia dos dados do paciente */}
       {!editando && (
-        <div className="border-t border-red-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <PrivacidadePaciente
+          pacienteId={paciente.id}
+          avisoEm={avisoEm ?? paciente.aviso_privacidade_em}
+          onRegistrado={(quando) => setAvisoEm(quando)}
+        />
+      )}
+
+      {/* ARQUIVAMENTO DO PACIENTE (o prontuário nunca é apagado) */}
+      {!editando && (
+        <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-xs font-bold text-red-700">Zona de perigo</h3>
+            <h3 className="text-xs font-bold text-slate-700">
+              {paciente.arquivado_em ? 'Paciente arquivado' : 'Arquivar paciente'}
+            </h3>
             <p className="text-xs text-slate-500">
-              Apaga o paciente e todos os dados ligados a ele. Não pode ser desfeito.
+              {paciente.arquivado_em
+                ? `Arquivado em ${new Date(paciente.arquivado_em).toLocaleDateString('pt-BR')}${
+                    paciente.motivo_arquivamento ? ` (${paciente.motivo_arquivamento})` : ''
+                  }. O prontuário continua guardado.`
+                : 'Arquivar tira o paciente das listas e da agenda e guarda o prontuário. Excluir apaga tudo de vez (confirmação dupla).'}
             </p>
           </div>
-          <ExcluirPacienteButton pacienteId={paciente.id} pacienteNome={paciente.nome} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <ArquivarPacienteButton
+              pacienteId={paciente.id}
+              pacienteNome={paciente.nome}
+              arquivado={Boolean(paciente.arquivado_em)}
+              onAlterado={onArquivamentoAlterado}
+            />
+            <button
+              type="button"
+              onClick={() => setExcluindoAberto(true)}
+              className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
+            >
+              Excluir paciente
+            </button>
+          </div>
         </div>
       )}
+      <ExcluirPacienteModal
+        pacienteId={paciente.id}
+        pacienteNome={paciente.nome}
+        aberto={excluindoAberto}
+        onFechar={() => setExcluindoAberto(false)}
+        onExcluido={() => router.push('/pacientes')}
+      />
     </div>
   );
 }

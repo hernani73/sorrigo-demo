@@ -1,30 +1,25 @@
-import { useEffect, useState } from 'react';
 import { tokenSessao } from '@/lib/gestao';
+import { useConsulta } from '@/lib/cacheConsultas';
 
 export interface ClinicaAtual {
   nome: string;
   principal: boolean;
 }
 
+async function buscarClinicaAtual(): Promise<ClinicaAtual | null> {
+  const token = await tokenSessao();
+  if (!token) return null;
+  const r = await fetch('/api/clinicas/atual', { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error(`nome da clínica não carregado (${r.status})`);
+  return (await r.json()) as ClinicaAtual;
+}
+
 /**
  * Nome da clínica do usuário logado (null enquanto carrega). Carrega ao abrir a
- * tela para o WhatsApp abrir direto no clique, sem bloqueio de pop-up.
+ * tela para o WhatsApp abrir direto no clique, sem bloqueio de pop-up. Buscado uma
+ * vez e compartilhado entre as telas (src/lib/cacheConsultas.ts).
  */
 export function useClinicaAtual(): ClinicaAtual | null {
-  const [clinica, setClinica] = useState<ClinicaAtual | null>(null);
-
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      const token = await tokenSessao();
-      if (!token) return;
-      const r = await fetch('/api/clinicas/atual', { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok && ativo) setClinica(await r.json());
-    })().catch((e) => console.error('nome da clínica não carregado', e));
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
-  return clinica;
+  const { dados } = useConsulta('clinica-atual', buscarClinicaAtual);
+  return dados ?? null;
 }

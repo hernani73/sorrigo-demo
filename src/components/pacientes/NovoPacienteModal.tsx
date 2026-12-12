@@ -1,5 +1,7 @@
 'use client';
 
+import { CamposEndereco } from '@/components/CamposEndereco';
+import { colunasEnderecoParaSalvar, formatarCep, somenteDigitosCep } from '@/lib/cep';
 import { useState, useEffect, useRef } from 'react';
 import { useRecorteFoto } from '@/components/RecorteFoto';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +18,8 @@ import {
 } from '@/lib/cpf';
 import { X, Save, AlertTriangle, Camera, User, Eye, Upload } from 'lucide-react';
 import { ImgPrivada } from '@/components/ArquivoPrivado';
+import { avisar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
 
 interface NovoPacienteModalProps {
   isOpen: boolean;
@@ -47,9 +51,17 @@ export function NovoPacienteModal({
     cpf: '',
     telefone: '',
     data_nascimento: '',
+    sexo: '',
     profissao: '',
     endereco: '',
+    numero: '',
+    complemento: '',
+    bairro: '',
+    cidade: '',
+    uf: '',
     alergias: '',
+    rg: '',
+    cep: '',
   });
 
   // Ao abrir o modal (ou trocar o paciente em edição), reinicia o formulário.
@@ -76,8 +88,16 @@ export function NovoPacienteModal({
           cpf: pacienteParaEditar.cpf ? formatarCPF(pacienteParaEditar.cpf) : '',
           telefone: pacienteParaEditar.telefone ? formatarTelefone(pacienteParaEditar.telefone) : '',
           data_nascimento: pacienteParaEditar.data_nascimento || '',
+          sexo: pacienteParaEditar.sexo || '',
           profissao: pacienteParaEditar.profissao || '',
           endereco: pacienteParaEditar.endereco || '',
+          numero: pacienteParaEditar.numero || '',
+          complemento: pacienteParaEditar.complemento || '',
+          bairro: pacienteParaEditar.bairro || '',
+          cidade: pacienteParaEditar.cidade || '',
+          uf: pacienteParaEditar.uf || '',
+          rg: pacienteParaEditar.rg || '',
+          cep: pacienteParaEditar.cep ? formatarCep(pacienteParaEditar.cep) : '',
           alergias: pacienteParaEditar.alergias || '',
         });
         setPreviewFoto(pacienteParaEditar.foto_url || '');
@@ -87,8 +107,16 @@ export function NovoPacienteModal({
           cpf: '',
           telefone: '',
           data_nascimento: '',
+          sexo: '',
           profissao: '',
           endereco: '',
+          numero: '',
+          complemento: '',
+          bairro: '',
+          cidade: '',
+          uf: '',
+          rg: '',
+          cep: '',
           alergias: '',
         });
         setPreviewFoto('');
@@ -188,7 +216,7 @@ export function NovoPacienteModal({
     if (arquivoFoto) {
       const clinicaId = await clinicaAtualId();
       if (!clinicaId) {
-        alert('Clínica não encontrada. Recarregue a página.');
+        avisar.erro('Clínica não encontrada. Recarregue a página.');
         setLoading(false);
         return;
       }
@@ -202,7 +230,7 @@ export function NovoPacienteModal({
         });
 
       if (uploadError) {
-        alert('Erro ao enviar foto do paciente: ' + uploadError.message);
+        avisar.erro('Erro ao enviar foto do paciente: ' + uploadError.message);
         setLoading(false);
         return;
       }
@@ -219,8 +247,14 @@ export function NovoPacienteModal({
       cpf: cpfSomenteNumeros || null,
       telefone: telefoneSomenteNumeros || null,
       data_nascimento: formData.data_nascimento || null,
+      sexo: formData.sexo || null,
       profissao: formData.profissao || null,
       endereco: formData.endereco || null,
+      // Número, complemento, bairro, cidade e UF (migration 20261227).
+      ...colunasEnderecoParaSalvar(formData, pacienteParaEditar, ['numero', 'complemento', 'bairro', 'cidade', 'uf'] as const),
+      // RG (migration 20261224): só enviado quando preenchido.
+      ...(formData.rg.trim() ? { rg: formData.rg.trim() } : {}),
+      ...(somenteDigitosCep(formData.cep).length === 8 ? { cep: somenteDigitosCep(formData.cep) } : {}),
       alergias: formData.alergias || null,
       foto_url: urlFinalFoto,
     };
@@ -243,7 +277,7 @@ export function NovoPacienteModal({
       if (error.code === '23505') {
         setErroCpf('Este CPF já está cadastrado para outro paciente.');
       } else {
-        alert('Erro ao salvar paciente: ' + error.message);
+        avisar.erro('Erro ao salvar paciente: ' + error.message);
       }
       return;
     }
@@ -263,7 +297,7 @@ export function NovoPacienteModal({
   return (
     <>
       {modalRecorte}
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+      <Modal onFechar={onClose} rotulo="Novo paciente" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
         <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden my-auto">
           <div className="flex items-center justify-between px-6 py-4 border-b bg-slate-50">
             <h2 className="text-lg font-bold text-slate-800">
@@ -348,8 +382,8 @@ export function NovoPacienteModal({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-slate-700 mb-1">Nome Completo *</label>
-                <input
+                <label htmlFor="novopacientemodal-nome-completo" className="block text-sm font-medium text-slate-700 mb-1">Nome Completo *</label>
+                <input id="novopacientemodal-nome-completo"
                   type="text"
                   required
                   value={formData.nome}
@@ -360,8 +394,8 @@ export function NovoPacienteModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">CPF</label>
-                <input
+                <label htmlFor="novopacientemodal-cpf" className="block text-sm font-medium text-slate-700 mb-1">CPF</label>
+                <input id="novopacientemodal-cpf"
                   type="text"
                   maxLength={14}
                   value={formData.cpf}
@@ -377,8 +411,8 @@ export function NovoPacienteModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Telefone / WhatsApp</label>
-                <input
+                <label htmlFor="novopacientemodal-telefone-whatsapp" className="block text-sm font-medium text-slate-700 mb-1">Telefone / WhatsApp</label>
+                <input id="novopacientemodal-telefone-whatsapp"
                   type="text"
                   maxLength={15}
                   value={formData.telefone}
@@ -394,8 +428,8 @@ export function NovoPacienteModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Data de Nascimento</label>
-                <input
+                <label htmlFor="novopacientemodal-data-de-nascimento" className="block text-sm font-medium text-slate-700 mb-1">Data de Nascimento</label>
+                <input id="novopacientemodal-data-de-nascimento"
                   type="date"
                   value={formData.data_nascimento}
                   onChange={(e) => setFormData({ ...formData, data_nascimento: e.target.value })}
@@ -404,8 +438,21 @@ export function NovoPacienteModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Profissão</label>
-                <input
+                <label htmlFor="novopacientemodal-sexo" className="block text-sm font-medium text-slate-700 mb-1">Sexo</label>
+                <select id="novopacientemodal-sexo"
+                  value={formData.sexo}
+                  onChange={(e) => setFormData({ ...formData, sexo: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-marca-500"
+                >
+                  <option value="">Não informado</option>
+                  <option value="Feminino">Feminino</option>
+                  <option value="Masculino">Masculino</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="novopacientemodal-profissao" className="block text-sm font-medium text-slate-700 mb-1">Profissão</label>
+                <input id="novopacientemodal-profissao"
                   type="text"
                   value={formData.profissao}
                   onChange={(e) => setFormData({ ...formData, profissao: e.target.value })}
@@ -414,22 +461,28 @@ export function NovoPacienteModal({
                 />
               </div>
 
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-slate-700 mb-1">Endereço Completo</label>
-                <input
+              <div>
+                <label htmlFor="novopacientemodal-rg" className="block text-sm font-medium text-slate-700 mb-1">RG</label>
+                <input id="novopacientemodal-rg"
                   type="text"
-                  value={formData.endereco}
-                  onChange={(e) => setFormData({ ...formData, endereco: e.target.value })}
+                  value={formData.rg}
+                  onChange={(e) => setFormData({ ...formData, rg: e.target.value })}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-marca-500"
-                  placeholder="Rua, número, bairro, cidade"
                 />
               </div>
 
+              <CamposEndereco
+                valor={formData}
+                onChange={(p) => setFormData((f) => ({ ...f, ...p }))}
+                rotuloCls="block text-sm font-medium text-slate-700 mb-1"
+                caixaCls="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-marca-500"
+              />
+
               <div className="md:col-span-2">
-                <label className="flex items-center gap-1.5 text-sm font-medium text-red-700 mb-1">
+                <label htmlFor="novopacientemodal-alergias-ou-alertas-medicos" className="flex items-center gap-1.5 text-sm font-medium text-red-700 mb-1">
                   <AlertTriangle size={20} /> Alergias ou Alertas Médicos
                 </label>
-                <textarea
+                <textarea id="novopacientemodal-alergias-ou-alertas-medicos"
                   rows={2}
                   value={formData.alergias}
                   onChange={(e) => setFormData({ ...formData, alergias: e.target.value })}
@@ -458,11 +511,11 @@ export function NovoPacienteModal({
             </div>
           </form>
         </div>
-      </div>
+      </Modal>
 
       {/* Modal de Visualização Ampliada (Lightbox) */}
       {fotoAmpliadaAberta && previewFoto && (
-        <div
+        <Modal onFechar={() => setFotoAmpliadaAberta(false)} rotulo="Foto ampliada"
           onClick={() => setFotoAmpliadaAberta(false)}
           className="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] p-4"
         >
@@ -513,7 +566,7 @@ export function NovoPacienteModal({
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </>
   );

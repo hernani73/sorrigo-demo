@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { escaparHtml, hojeSaoPaulo } from '@/lib/formatar';
 import { normalizarRemetente } from '@/lib/remetente';
 import { enviarEmail } from '@/lib/enviar-email';
 
@@ -19,15 +20,6 @@ function destinatario(): { email: string; nome: string } | null {
   return { email, nome: process.env.AGENDA_NOME_DOUTOR?.trim() || 'equipe' };
 }
 
-function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 /** "2026-11-15" -> "15/11/2026 (Domingo)" */
 export function formatarDataAgenda(dataISO: string): string {
   const dataObj = new Date(`${dataISO}T12:00:00`);
@@ -39,13 +31,10 @@ export function formatarDataAgenda(dataISO: string): string {
 
 /** Data de amanhã (fuso de São Paulo) em AAAA-MM-DD. */
 export function dataAmanhaSaoPaulo(): string {
-  const hojeSP = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  const d = new Date(`${hojeSP}T12:00:00Z`);
+  const d = new Date(`${hojeSaoPaulo()}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
-
-export const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Busca os agendamentos do dia e envia o e-mail com a agenda.
@@ -55,11 +44,15 @@ export const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
  * Retorna quantos agendamentos foram listados (0 = nenhum e-mail enviado).
  */
 export async function enviarAgendaDoDia(supabase: SupabaseClient, dataISO: string): Promise<number> {
-  const { data: agendamentos, error } = await supabase
+  // O e-mail vai para o responsável da clínica principal: nunca pode listar pacientes de
+  // outras clínicas. Sem CLINICA_PRINCIPAL_ID (clínica única) não há o que filtrar.
+  const principal = process.env.CLINICA_PRINCIPAL_ID?.trim().toLowerCase();
+  let consulta = supabase
     .from('agendamentos')
     .select('hora_inicio, paciente_nome, unidade, status')
-    .eq('data', dataISO)
-    .order('hora_inicio', { ascending: true });
+    .eq('data', dataISO);
+  if (principal) consulta = consulta.eq('clinica_id', principal);
+  const { data: agendamentos, error } = await consulta.order('hora_inicio', { ascending: true });
 
   if (error) throw error;
 

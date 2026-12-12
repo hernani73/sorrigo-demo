@@ -5,12 +5,10 @@ import { usuarioDaEquipe } from '@/lib/equipe';
 import { escaparHtml, explicarErroEmail, identidadeDoEmail } from '@/lib/lembretes';
 import { lerOrcamento } from '@/lib/orcamentos-servidor';
 import { TOKEN_UUID, linkOrcamento } from '@/lib/publico';
+import { moeda } from '@/lib/formatar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const moeda = (v: number) =>
-  Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 // Envia ao paciente, por e-mail, o link do orçamento (só a equipe).
 export async function POST(request: Request) {

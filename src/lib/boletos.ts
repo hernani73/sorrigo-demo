@@ -1,5 +1,9 @@
 // Regras dos boletos (parcelas, vencimentos, dados do pagador). Sem rede nem banco.
 import { limparCPF, validarCPF } from '@/lib/cpf';
+import { diasAte, hojeSaoPaulo, somarMeses } from '@/lib/formatar';
+
+// Reexportados: o resto do app e os testes importam daqui.
+export { diasAte, hojeSaoPaulo, somarMeses };
 
 export const MAX_PARCELAS = 24;
 /** O Mercado Pago só aceita vencimento de 1 a 30 dias; 29 deixa folga de fuso. */
@@ -50,15 +54,6 @@ export function dataValida(iso: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) && !Number.isNaN(utc(iso)) && new Date(utc(iso)).toISOString().startsWith(iso);
 }
 
-/** Hoje no fuso da clínica, como AAAA-MM-DD. */
-export function hojeSaoPaulo(agora = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
-}
-
-export function diasAte(vencimento: string, hoje: string): number {
-  return Math.round((utc(vencimento) - utc(hoje)) / DIA_MS);
-}
-
 export function somarDias(iso: string, dias: number): string {
   return new Date(utc(iso) + dias * DIA_MS).toISOString().slice(0, 10);
 }
@@ -86,12 +81,6 @@ export function podeEmitir(vencimento: string, hoje: string): boolean {
 }
 
 /** Soma meses mantendo o dia; em mês curto, usa o último dia (31/01 → 28/02). */
-export function somarMeses(iso: string, meses: number): string {
-  const [ano, mes, dia] = iso.split('-').map(Number);
-  const ultimo = new Date(Date.UTC(ano, mes - 1 + meses + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(ano, mes - 1 + meses, Math.min(dia, ultimo))).toISOString().slice(0, 10);
-}
-
 /** Divide o total em parcelas mensais; os centavos que sobram vão para as primeiras. */
 export function parcelar(total: number, parcelas: number, primeiroVencimento: string) {
   const centavos = Math.round(total * 100);

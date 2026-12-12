@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { type Agendamento, type PacienteResumo, formatarDataISO, ocupaHorario } from '@/lib/agenda';
-import { type Profissional, moeda, usePrestadoresAgenda } from '@/lib/gestao';
+import { type Profissional, moeda, useNomesUnidades, usePrestadoresAgenda } from '@/lib/gestao';
 import { useCatalogoProcedimentos } from '@/lib/useCatalogoProcedimentos';
 import {
   ATIVIDADES_MANUAIS,
@@ -32,6 +32,8 @@ import {
   momentoBR,
 } from '@/lib/crm';
 import { ModalNovoAgendamento } from '@/components/agenda/ModalNovoAgendamento';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
 
 const campo =
   'w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-marca-600 bg-white';
@@ -115,6 +117,7 @@ export function ModalNegociacao({
 
   const { catalogo } = useCatalogoProcedimentos();
   const prestadores = usePrestadoresAgenda();
+  const unidades = useNomesUnidades();
   const etapa = etapas.find((e) => e.id === form.etapa_id);
   const id = negociacao?.id ?? null;
 
@@ -251,7 +254,7 @@ export function ModalNegociacao({
 
   async function excluir() {
     if (!id) return;
-    if (!confirm(`Excluir a negociação de "${negociacao?.nome}" e todo o histórico dela?`)) return;
+    if (!await confirmar(`Excluir a negociação de "${negociacao?.nome}" e todo o histórico dela?`, { perigo: true })) return;
     const { error } = await supabase.from('crm_negociacoes').delete().eq('id', id);
     if (error) return setErro('Não foi possível excluir: ' + error.message);
     onSalvo();
@@ -282,7 +285,8 @@ export function ModalNegociacao({
       proxima_acao_em: dataISO,
       ...(avancar ? { etapa_id: etapaAgendada.id } : {}),
     };
-    await supabase.from('crm_negociacoes').update(alteracoes).eq('id', id);
+    const { error } = await supabase.from('crm_negociacoes').update(alteracoes).eq('id', id);
+    if (error) return avisar.erro('Não foi possível atualizar a negociação: ' + error.message);
     setForm((f) => ({
       ...f,
       proxima_acao: alteracoes.proxima_acao,
@@ -296,7 +300,7 @@ export function ModalNegociacao({
   const temWhatsApp = Boolean(linkWhatsApp(form.telefone));
 
   return (
-    <div onClick={fechar} className="fixed inset-0 bg-black/40 flex items-center justify-center p-2 sm:p-4 z-50">
+    <Modal onFechar={fechar} rotulo="Negociação" onClick={fechar} className="fixed inset-0 bg-black/40 flex items-center justify-center p-2 sm:p-4 z-50">
       <div
         onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-4xl max-h-[95vh] flex flex-col text-xs"
@@ -314,27 +318,27 @@ export function ModalNegociacao({
           <form id="form-negociacao" onSubmit={salvar} className="p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <label className={rotulo}>Nome do lead *</label>
-                <input value={form.nome} onChange={(e) => alterar('nome', e.target.value)} className={campo} autoFocus={!id} />
+                <label htmlFor="modalnegociacao-nome-do-lead" className={rotulo}>Nome do lead *</label>
+                <input id="modalnegociacao-nome-do-lead" value={form.nome} onChange={(e) => alterar('nome', e.target.value)} className={campo} autoFocus={!id} />
               </div>
               <div>
-                <label className={rotulo}>Telefone / WhatsApp</label>
-                <input value={form.telefone} onChange={(e) => alterar('telefone', e.target.value)} className={campo} inputMode="tel" />
+                <label htmlFor="modalnegociacao-telefone-whatsapp" className={rotulo}>Telefone / WhatsApp</label>
+                <input id="modalnegociacao-telefone-whatsapp" value={form.telefone} onChange={(e) => alterar('telefone', e.target.value)} className={campo} inputMode="tel" />
               </div>
               <div>
-                <label className={rotulo}>E-mail</label>
-                <input value={form.email} onChange={(e) => alterar('email', e.target.value)} className={campo} type="email" />
+                <label htmlFor="modalnegociacao-e-mail" className={rotulo}>E-mail</label>
+                <input id="modalnegociacao-e-mail" value={form.email} onChange={(e) => alterar('email', e.target.value)} className={campo} type="email" />
               </div>
               <div>
-                <label className={rotulo}>Origem</label>
-                <input list="crm-origens" value={form.origem} onChange={(e) => alterar('origem', e.target.value)} placeholder="Selecione ou digite" className={campo} />
+                <label htmlFor="modalnegociacao-origem" className={rotulo}>Origem</label>
+                <input id="modalnegociacao-origem" list="crm-origens" value={form.origem} onChange={(e) => alterar('origem', e.target.value)} placeholder="Selecione ou digite" className={campo} />
                 <datalist id="crm-origens">
                   {ORIGENS_LEAD.map((o) => <option key={o} value={o} />)}
                 </datalist>
               </div>
               <div>
-                <label className={rotulo}>Responsável</label>
-                <select value={form.responsavel_id} onChange={(e) => alterar('responsavel_id', e.target.value)} className={campo}>
+                <label htmlFor="modalnegociacao-responsavel" className={rotulo}>Responsável</label>
+                <select id="modalnegociacao-responsavel" value={form.responsavel_id} onChange={(e) => alterar('responsavel_id', e.target.value)} className={campo}>
                   <option value="">—</option>
                   {profissionais.filter((p) => p.ativo || p.id === form.responsavel_id).map((p) => (
                     <option key={p.id} value={p.id}>{p.nome}</option>
@@ -342,19 +346,19 @@ export function ModalNegociacao({
                 </select>
               </div>
               <div>
-                <label className={rotulo}>Procedimento de interesse</label>
-                <input list="crm-procedimentos" value={form.procedimento_interesse} onChange={(e) => alterar('procedimento_interesse', e.target.value)} className={campo} />
+                <label htmlFor="modalnegociacao-procedimento-de-interesse" className={rotulo}>Procedimento de interesse</label>
+                <input id="modalnegociacao-procedimento-de-interesse" list="crm-procedimentos" value={form.procedimento_interesse} onChange={(e) => alterar('procedimento_interesse', e.target.value)} className={campo} />
                 <datalist id="crm-procedimentos">
                   {catalogo.flatMap((c) => c.itens).map((i) => <option key={i} value={i} />)}
                 </datalist>
               </div>
               <div>
-                <label className={rotulo}>Valor estimado (R$)</label>
-                <input value={form.valor_estimado} onChange={(e) => alterar('valor_estimado', e.target.value)} placeholder="0,00" inputMode="decimal" className={campo} />
+                <label htmlFor="modalnegociacao-valor-estimado-r" className={rotulo}>Valor estimado (R$)</label>
+                <input id="modalnegociacao-valor-estimado-r" value={form.valor_estimado} onChange={(e) => alterar('valor_estimado', e.target.value)} placeholder="0,00" inputMode="decimal" className={campo} />
               </div>
               <div>
-                <label className={rotulo}>Etapa do funil</label>
-                <select value={form.etapa_id} onChange={(e) => alterar('etapa_id', e.target.value)} className={campo}>
+                <label htmlFor="modalnegociacao-etapa-do-funil" className={rotulo}>Etapa do funil</label>
+                <select id="modalnegociacao-etapa-do-funil" value={form.etapa_id} onChange={(e) => alterar('etapa_id', e.target.value)} className={campo}>
                   {etapasOrdenadas.map((e) => (
                     <option key={e.id} value={e.id}>{e.nome}</option>
                   ))}
@@ -362,8 +366,8 @@ export function ModalNegociacao({
               </div>
               {etapa?.tipo === 'PERDIDO' ? (
                 <div>
-                  <label className={rotulo}>Motivo da perda *</label>
-                  <input list="crm-motivos" value={form.motivo_perda} onChange={(e) => alterar('motivo_perda', e.target.value)} placeholder="Selecione ou digite" className={campo} />
+                  <label htmlFor="modalnegociacao-motivo-da-perda" className={rotulo}>Motivo da perda *</label>
+                  <input id="modalnegociacao-motivo-da-perda" list="crm-motivos" value={form.motivo_perda} onChange={(e) => alterar('motivo_perda', e.target.value)} placeholder="Selecione ou digite" className={campo} />
                   <datalist id="crm-motivos">
                     {MOTIVOS_PERDA.map((m) => <option key={m} value={m} />)}
                   </datalist>
@@ -372,12 +376,12 @@ export function ModalNegociacao({
                 <div />
               )}
               <div>
-                <label className={rotulo}>Próxima ação</label>
-                <input value={form.proxima_acao} onChange={(e) => alterar('proxima_acao', e.target.value)} placeholder="Ex.: ligar para apresentar o orçamento" className={campo} />
+                <label htmlFor="modalnegociacao-proxima-acao" className={rotulo}>Próxima ação</label>
+                <input id="modalnegociacao-proxima-acao" value={form.proxima_acao} onChange={(e) => alterar('proxima_acao', e.target.value)} placeholder="Ex.: ligar para apresentar o orçamento" className={campo} />
               </div>
               <div>
-                <label className={rotulo}>Data da próxima ação</label>
-                <input type="date" value={form.proxima_acao_em} onChange={(e) => alterar('proxima_acao_em', e.target.value)} className={campo} />
+                <label htmlFor="modalnegociacao-data-da-proxima-acao" className={rotulo}>Data da próxima ação</label>
+                <input id="modalnegociacao-data-da-proxima-acao" type="date" value={form.proxima_acao_em} onChange={(e) => alterar('proxima_acao_em', e.target.value)} className={campo} />
               </div>
             </div>
 
@@ -412,8 +416,8 @@ export function ModalNegociacao({
             </div>
 
             <div>
-              <label className={rotulo}>Observações</label>
-              <textarea value={form.observacoes} onChange={(e) => alterar('observacoes', e.target.value)} className={`${campo} min-h-[60px]`} />
+              <label htmlFor="modalnegociacao-observacoes" className={rotulo}>Observações</label>
+              <textarea id="modalnegociacao-observacoes" value={form.observacoes} onChange={(e) => alterar('observacoes', e.target.value)} className={`${campo} min-h-[60px]`} />
             </div>
 
             {erro && <p className="text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{erro}</p>}
@@ -512,12 +516,13 @@ export function ModalNegociacao({
             horaInicial="09:00"
             agendamentosDoDia={agendando.doDia}
             prestadores={prestadores}
+            unidades={unidades}
             pacienteInicial={{ id: form.paciente_id, nome: form.paciente_nome || form.nome }}
             onFechar={() => setAgendando(null)}
             onSalvo={aposAgendar}
           />
         </div>
       )}
-    </div>
+    </Modal>
   );
 }

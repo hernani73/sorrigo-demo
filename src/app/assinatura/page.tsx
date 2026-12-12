@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { AlertTriangle, LogOut, MessageCircle, CreditCard } from 'lucide-react';
 
 type Clinica = { nome: string; status: string; plano: string; trial_ends_at: string | null };
 
 const PLANOS = [
-  { id: 'essencial', nome: 'Essencial', preco: 89 },
-  { id: 'consultorio', nome: 'Consultório', preco: 149 },
+  { id: 'essencial', nome: 'Essencial', preco: 69 },
+  { id: 'consultorio', nome: 'Consultório', preco: 129 },
   { id: 'sistema_site', nome: 'Sistema + Site', preco: 249 },
 ] as const;
 
@@ -16,6 +17,7 @@ const PLANOS = [
 const WHATSAPP = 'https://wa.me/5515991015380?text=' + encodeURIComponent('Olá! Quero regularizar a assinatura do SorriGo.');
 
 export default function AssinaturaPage() {
+  const router = useRouter();
   const [clinica, setClinica] = useState<Clinica | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [plano, setPlano] = useState<string>('consultorio');
@@ -26,7 +28,7 @@ export default function AssinaturaPage() {
     (async () => {
       const { data: sess } = await supabase.auth.getSession();
       if (!sess.session) {
-        window.location.href = '/login';
+        router.replace('/login');
         return;
       }
       const { data } = await supabase
@@ -40,7 +42,7 @@ export default function AssinaturaPage() {
       if (c?.plano) setPlano(c.plano);
       setCarregando(false);
     })();
-  }, []);
+  }, [router]);
 
   async function assinar() {
     setErro(null);
@@ -49,7 +51,7 @@ export default function AssinaturaPage() {
       const { data: sess } = await supabase.auth.getSession();
       const token = sess.session?.access_token;
       if (!token) {
-        window.location.href = '/login';
+        router.replace('/login');
         return;
       }
       const resposta = await fetch('/api/assinatura/criar', {
@@ -72,6 +74,8 @@ export default function AssinaturaPage() {
 
   async function sair() {
     await supabase.auth.signOut();
+    // Recarga completa de propósito: limpa da memória os dados da clínica de quem saiu.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = '/login';
   }
 

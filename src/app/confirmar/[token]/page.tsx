@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CalendarCheck, CalendarX, Clock, MapPin, Stethoscope } from 'lucide-react';
+import { avisar } from '@/lib/avisos';
+import { Carregando } from '@/components/ui/Carregando';
 
 interface Resumo {
   clinica: string;
@@ -49,7 +51,7 @@ export default function ConfirmarConsultaPage() {
     setEnviando(false);
     setConfirmandoDesmarcar(false);
     if (r.ok) setResumo(corpo);
-    else alert(corpo.erro || 'Não foi possível registrar.');
+    else avisar.erro(corpo.erro || 'Não foi possível registrar.');
   }
 
   const dataExtenso = resumo
@@ -62,7 +64,7 @@ export default function ConfirmarConsultaPage() {
     : '';
 
   return (
-    <main className="min-h-screen bg-[#f4f6f8] flex items-center justify-center p-4">
+    <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
       <div className="bg-white w-full max-w-md rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
         <div className="bg-marca-600 text-white px-6 py-4">
           <p className="text-lg font-bold">{resumo?.clinica}</p>
@@ -71,7 +73,7 @@ export default function ConfirmarConsultaPage() {
 
         <div className="p-6 space-y-5">
           {erro && <p className="text-sm text-rose-700">{erro}</p>}
-          {!erro && !resumo && <p className="text-sm text-slate-500">Carregando...</p>}
+          {!erro && !resumo && <Carregando texto="Carregando..." className="text-sm text-slate-500" />}
 
           {resumo && (
             <>

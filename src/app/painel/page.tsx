@@ -3,19 +3,29 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase, buscarTodos } from '@/lib/supabase';
-import { type Agendamento, formatarDataISO } from '@/lib/agenda';
+import { type Agendamento, formatarDataISO, formatarTelefoneWhatsApp } from '@/lib/agenda';
+import { fazAniversario, mensagemAniversario } from '@/lib/retornos';
+import { carregarRetornos } from '@/lib/retornos-dados';
+import { alertaProtese } from '@/lib/protese';
+import { carregarProteses } from '@/lib/protese-dados';
+import { useClinicaAtual } from '@/lib/useClinicaAtual';
 import { limitesDoMes, moeda, type Profissional } from '@/lib/gestao';
 import {
   AlertTriangle,
+  Cake,
   CalendarCheck,
   CalendarClock,
   FileText,
+  FlaskConical,
   Package,
+  RotateCw,
   TrendingDown,
   TrendingUp,
   UserPlus,
   Wallet,
 } from 'lucide-react';
+import { Carregando } from '@/components/ui/Carregando';
+import { urlWhatsApp } from '@/lib/demo';
 
 const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -36,6 +46,9 @@ interface DadosPainel {
   novosPacientes: number;
   estoqueBaixo: { nome: string; quantidade: number; unidade: string }[];
   serie: { rotulo: string; receita: number; despesa: number }[];
+  aniversariantes: { id: string; nome: string; telefone: string | null }[];
+  retornosAtrasados: number;
+  protesesAtrasadas: number;
 }
 
 function chaveMes(iso: string) {
@@ -64,6 +77,9 @@ async function carregarPainel(): Promise<DadosPainel> {
     resAguardando,
     resNovos,
     resEstoque,
+    resNascimentos,
+    resRetornos,
+    resProteses,
   ] = await Promise.all([
     supabase.from('agendamentos').select('*, pacientes ( telefone, foto_url, email )').eq('data', hojeISO).order('hora_inicio'),
     supabase.from('agendamentos').select('id, procedimento').eq('data', amanhaISO).eq('status', 'AGENDADO'),
@@ -85,6 +101,12 @@ async function carregarPainel(): Promise<DadosPainel> {
     supabase.from('orcamentos').select('id', { count: 'exact', head: true }).eq('status', 'ENVIADO'),
     supabase.from('pacientes').select('id', { count: 'exact', head: true }).gte('criado_em', `${inicio}T00:00:00-03:00`),
     supabase.from('estoque_itens').select('nome, quantidade, quantidade_minima, unidade').eq('ativo', true),
+    buscarTodos<{ id: string; nome: string; telefone: string | null; data_nascimento: string }>((de, ate) =>
+      supabase.from('pacientes').select('id, nome, telefone, data_nascimento').not('data_nascimento', 'is', null).is('arquivado_em', null).order('id').range(de, ate)
+    ),
+    // Sem a migration dos retornos a lista volta vazia e o aviso simplesmente não aparece.
+    carregarRetornos(hojeISO),
+    carregarProteses(hojeISO, hojeISO),
   ]);
 
   // Série dos últimos 6 meses.
@@ -150,6 +172,11 @@ async function carregarPainel(): Promise<DadosPainel> {
       .filter((i) => Number(i.quantidade_minima) > 0 && Number(i.quantidade) <= Number(i.quantidade_minima))
       .map((i) => ({ nome: i.nome, quantidade: Number(i.quantidade), unidade: i.unidade })),
     serie,
+    aniversariantes: resNascimentos.data
+      .filter((p) => fazAniversario(p.data_nascimento, hojeISO))
+      .sort((a, b) => a.nome.localeCompare(b.nome)),
+    retornosAtrasados: resRetornos.itens.filter((r) => r.grupo === 'atrasado').length,
+    protesesAtrasadas: resProteses.itens.filter((t) => alertaProtese(t, hojeISO) === 'atrasado').length,
   };
 }
 
@@ -186,6 +213,7 @@ function Cartao({
 export default function PainelPage() {
   const [dados, setDados] = useState<DadosPainel | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const clinica = useClinicaAtual();
 
   useEffect(() => {
     let ativo = true;
@@ -198,7 +226,7 @@ export default function PainelPage() {
   }, []);
 
   if (erro) return <div className="p-6 text-sm text-rose-700">Erro ao carregar o painel: {erro}</div>;
-  if (!dados) return <div className="p-6 text-sm text-slate-400">Carregando painel...</div>;
+  if (!dados) return <Carregando texto="Carregando painel..." className="p-6 text-sm text-slate-400" />;
 
   const consultasHoje = dados.hoje.filter((a) => !a.procedimento.startsWith('COMPROMISSO'));
   const confirmadasHoje = consultasHoje.filter((a) => a.status === 'CONFIRMADO' || a.status === 'ATENDIDO').length;
@@ -218,7 +246,7 @@ export default function PainelPage() {
       </div>
 
       {/* Pendências */}
-      {(pendentesHoje > 0 || dados.amanhaSemConfirmacao > 0 || dados.aPagarVencido > 0 || dados.estoqueBaixo.length > 0) && (
+      {(pendentesHoje > 0 || dados.amanhaSemConfirmacao > 0 || dados.aPagarVencido > 0 || dados.estoqueBaixo.length > 0 || dados.retornosAtrasados > 0 || dados.protesesAtrasadas > 0) && (
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
           {pendentesHoje > 0 && (
             <Link href="/agenda" className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300 text-amber-800 px-3 py-1.5 rounded-lg">
@@ -228,6 +256,16 @@ export default function PainelPage() {
           {dados.amanhaSemConfirmacao > 0 && (
             <Link href="/agenda" className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300 text-amber-800 px-3 py-1.5 rounded-lg">
               <CalendarClock size={18} /> {dados.amanhaSemConfirmacao} de amanhã aguardando confirmação
+            </Link>
+          )}
+          {dados.retornosAtrasados > 0 && (
+            <Link href="/retornos" className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300 text-amber-800 px-3 py-1.5 rounded-lg">
+              <RotateCw size={18} /> {dados.retornosAtrasados} retorno(s) atrasado(s)
+            </Link>
+          )}
+          {dados.protesesAtrasadas > 0 && (
+            <Link href="/protese" className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-300 text-rose-800 px-3 py-1.5 rounded-lg">
+              <FlaskConical size={18} /> {dados.protesesAtrasadas} prótese(s) atrasada(s) no laboratório
             </Link>
           )}
           {dados.aPagarVencido > 0 && (
@@ -240,6 +278,32 @@ export default function PainelPage() {
               <Package size={18} /> {dados.estoqueBaixo.length} material(is) abaixo do mínimo
             </Link>
           )}
+        </div>
+      )}
+
+      {dados.aniversariantes.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+            <Cake size={18} className="text-marca-600" /> Aniversariantes de hoje
+          </span>
+          {dados.aniversariantes.map((p) => {
+            const telefone = formatarTelefoneWhatsApp(p.telefone ?? '');
+            return (
+              <span key={p.id} className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1">
+                <Link href={`/pacientes/${p.id}`} className="font-semibold text-slate-700 hover:underline">{p.nome}</Link>
+                {telefone && clinica && (
+                  <a
+                    href={urlWhatsApp(telefone, mensagemAniversario(p.nome, clinica.nome))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-emerald-700 hover:underline"
+                  >
+                    Parabenizar
+                  </a>
+                )}
+              </span>
+            );
+          })}
         </div>
       )}
 

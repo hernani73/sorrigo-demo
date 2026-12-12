@@ -29,6 +29,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ clin
   if (error) return NextResponse.json({ erro: 'erro ao ler a clínica' }, { status: 500 });
   if (!clinica) return NextResponse.json({ erro: 'clínica não encontrada' }, { status: 404 });
 
+  // Registro permanente (a clínica consegue ver): sem registro, não há backup.
+  const { error: erroRegistro } = await supabase
+    .from('backups_desenvolvedor')
+    .insert({ clinica_id: clinicaId, usuario_id: acesso.user.id });
+  if (erroRegistro) {
+    console.error('Erro ao registrar o backup', erroRegistro);
+    return NextResponse.json({ erro: 'erro ao registrar o backup' }, { status: 500 });
+  }
+
   try {
     const esquema = await lerEsquema(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,

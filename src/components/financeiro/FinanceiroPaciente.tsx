@@ -13,8 +13,13 @@ import {
   AlertCircle,
   Wallet,
   Calendar,
+  Receipt,
 } from 'lucide-react';
 import { BoletosPaciente } from './BoletosPaciente';
+import { ReciboModal } from './ReciboModal';
+import { avisar } from '@/lib/avisos';
+import { Carregando } from '@/components/ui/Carregando';
+import { moeda } from '@/lib/formatar';
 
 interface Pagamento {
   id: string;
@@ -49,6 +54,7 @@ export function FinanceiroPaciente({
 }: FinanceiroPacienteProps) {
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [recibo, setRecibo] = useState<Pagamento | null>(null);
 
   const [dataPagamento, setDataPagamento] = useState(() =>
     formatarDataISO(new Date())
@@ -121,7 +127,7 @@ export function FinanceiroPaciente({
     setSalvando(false);
 
     if (error) {
-      alert('Erro ao registrar pagamento: ' + error.message);
+      avisar.erro('Erro ao registrar pagamento: ' + error.message);
       return;
     }
 
@@ -134,10 +140,9 @@ export function FinanceiroPaciente({
 
   async function handleExcluirPagamento(id: string) {
     const { error } = await supabase.from('paciente_pagamentos').delete().eq('id', id);
-    if (!error) {
-      carregarPagamentos();
-      onPagamentosAlterados?.();
-    }
+    if (error) return avisar.erro('Não foi possível excluir o pagamento: ' + error.message);
+    carregarPagamentos();
+    onPagamentosAlterados?.();
   }
   return (
     <div className="space-y-6">
@@ -148,7 +153,7 @@ export function FinanceiroPaciente({
               Total Avaliado (Orçamento)
             </span>
             <div className="text-2xl font-extrabold text-slate-800 mt-1">
-              R$ {totalAvaliado.toFixed(2)}
+              {moeda(totalAvaliado)}
             </div>
             <span className="text-[13px] text-slate-500">
               Soma dos itens A Realizar e Realizados
@@ -165,7 +170,7 @@ export function FinanceiroPaciente({
               Total Já Pago
             </span>
             <div className="text-2xl font-extrabold text-emerald-700 mt-1">
-              R$ {totalPago.toFixed(2)}
+              {moeda(totalPago)}
             </div>
             <span className="text-[13px] text-emerald-600">
               {pagamentos.length} recebimento(s) registrado(s)
@@ -190,7 +195,7 @@ export function FinanceiroPaciente({
                 saldoRestante > 0 ? 'text-amber-700' : 'text-slate-600'
               }`}
             >
-              R$ {saldoRestante.toFixed(2)}
+              {moeda(saldoRestante)}
             </div>
             <span className="text-[13px] text-slate-500">
               {saldoRestante === 0 && totalAvaliado > 0
@@ -230,7 +235,7 @@ export function FinanceiroPaciente({
                     onClick={() => setValor(saldoRestante.toFixed(2))}
                     className="text-[13px] font-bold text-marca-700 hover:underline"
                   >
-                    Quitar saldo (R$ {saldoRestante.toFixed(2)})
+                    Quitar saldo ({moeda(saldoRestante)})
                   </button>
                 )}
               </div>
@@ -251,10 +256,10 @@ export function FinanceiroPaciente({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label htmlFor="financeiropaciente-forma-de-pagamento" className="block text-xs font-bold text-slate-700 mb-1">
                   Forma de Pagamento
                 </label>
-                <select
+                <select id="financeiropaciente-forma-de-pagamento"
                   value={formaPagamento}
                   onChange={(e) => setFormaPagamento(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -268,10 +273,10 @@ export function FinanceiroPaciente({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Data</label>
+                <label htmlFor="financeiropaciente-data" className="block text-xs font-bold text-slate-700 mb-1">Data</label>
                 <div className="relative">
                   <Calendar size={16} className="absolute left-2.5 top-2.5 text-slate-400" />
-                  <input
+                  <input id="financeiropaciente-data"
                     type="date"
                     required
                     value={dataPagamento}
@@ -284,17 +289,17 @@ export function FinanceiroPaciente({
 
             {formaPagamento === 'Cartão de Crédito' && (
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label htmlFor="financeiropaciente-numero-de-parcelas" className="block text-xs font-bold text-slate-700 mb-1">
                   Número de Parcelas
                 </label>
-                <select
+                <select id="financeiropaciente-numero-de-parcelas"
                   value={parcelas}
                   onChange={(e) => setParcelas(Number(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-marca-500"
                 >
                   {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                     <option key={n} value={n}>
-                      {n}x {valor ? `(R$ ${(parseFloat(valor) / n).toFixed(2)}/mês)` : ''}
+                      {n}x {valor ? `(${moeda((parseFloat(valor) / n))}/mês)` : ''}
                     </option>
                   ))}
                 </select>
@@ -302,10 +307,10 @@ export function FinanceiroPaciente({
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="financeiropaciente-observacao-opcional" className="block text-xs font-bold text-slate-700 mb-1">
                 Observação (opcional)
               </label>
-              <input
+              <input id="financeiropaciente-observacao-opcional"
                 type="text"
                 placeholder="Ex: Entrada referente ao canal do dente 16..."
                 value={observacao}
@@ -331,9 +336,7 @@ export function FinanceiroPaciente({
           </div>
 
           {carregando ? (
-            <div className="p-8 text-center text-sm text-slate-400">
-              Carregando histórico financeiro...
-            </div>
+            <Carregando texto="Carregando histórico financeiro..." className="p-8 text-center text-sm text-slate-400" />
           ) : pagamentos.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-400">
               Nenhum pagamento registrado para este paciente ainda.
@@ -364,8 +367,16 @@ export function FinanceiroPaciente({
 
                   <div className="flex items-center gap-3 ml-auto">
                     <span className="text-sm font-extrabold text-emerald-700">
-                      + R$ {Number(pag.valor).toFixed(2)}
+                      + {moeda(Number(pag.valor))}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setRecibo(pag)}
+                      title="Gerar recibo"
+                      className="p-1.5 text-slate-400 hover:text-marca-600 rounded-lg"
+                    >
+                      <Receipt size={19} />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleExcluirPagamento(pag.id)}
@@ -381,6 +392,10 @@ export function FinanceiroPaciente({
           )}
         </div>
       </div>
+
+      {recibo && (
+        <ReciboModal pacienteId={pacienteId} pagamento={recibo} aoFechar={() => setRecibo(null)} />
+      )}
 
       <BoletosPaciente
         pacienteId={pacienteId}

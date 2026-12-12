@@ -10,6 +10,7 @@ import {
   lerProcedimentoParaEdicao,
   montarProcedimentoEditado,
 } from '@/lib/prontuario';
+import { Modal } from '@/components/ui/Modal';
 
 const FACES = ['Oclusal', 'Vestibular', 'Lingual', 'Mesial', 'Distal'];
 const DENTE_INTEIRO = 'Dente Inteiro';
@@ -103,7 +104,7 @@ export function ModalEditarProcedimento({ registro, onFechar, onSalvo }: ModalEd
     'w-full border border-slate-300 rounded px-3 py-1.5 text-xs focus:outline-none focus:border-marca-600';
 
   return (
-    <div
+    <Modal onFechar={onFechar} rotulo="Editar procedimento"
       onClick={onFechar}
       className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50"
     >
@@ -120,8 +121,8 @@ export function ModalEditarProcedimento({ registro, onFechar, onSalvo }: ModalEd
 
         <form onSubmit={salvar} className="p-4 space-y-3 text-xs">
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Procedimento</label>
-            <input
+            <label htmlFor="modaleditarprocedimento-procedimento" className="block font-bold text-slate-700 mb-1">Procedimento</label>
+            <input id="modaleditarprocedimento-procedimento"
               type="text"
               list="catalogo-procedimentos"
               value={titulo}
@@ -138,8 +139,8 @@ export function ModalEditarProcedimento({ registro, onFechar, onSalvo }: ModalEd
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Dente</label>
-              <input
+              <label htmlFor="modaleditarprocedimento-dente" className="block font-bold text-slate-700 mb-1">Dente</label>
+              <input id="modaleditarprocedimento-dente"
                 type="number"
                 inputMode="numeric"
                 value={dente}
@@ -148,10 +149,10 @@ export function ModalEditarProcedimento({ registro, onFechar, onSalvo }: ModalEd
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
+              <label htmlFor="modaleditarprocedimento-campo" className="block font-bold text-slate-700 mb-1">
                 {status === 'REALIZADO' ? 'Data de realização' : 'Data'}
               </label>
-              <input
+              <input id="modaleditarprocedimento-campo"
                 type="date"
                 value={dataISO}
                 onChange={(e) => setDataISO(e.target.value)}
@@ -202,8 +203,8 @@ export function ModalEditarProcedimento({ registro, onFechar, onSalvo }: ModalEd
               </div>
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Valor (R$)</label>
-              <input
+              <label htmlFor="modaleditarprocedimento-valor-r" className="block font-bold text-slate-700 mb-1">Valor (R$)</label>
+              <input id="modaleditarprocedimento-valor-r"
                 type="text"
                 inputMode="decimal"
                 placeholder="0,00"
@@ -237,6 +238,6 @@ export function ModalEditarProcedimento({ registro, onFechar, onSalvo }: ModalEd
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }

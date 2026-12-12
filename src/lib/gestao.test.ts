@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // gestao.ts importa o cliente do Supabase; nenhum teste aqui faz consultas.
-vi.mock('@/lib/supabase', () => ({ supabase: {} }));
+vi.mock('@/lib/supabase', () => ({ supabase: {}, aoTrocarDeUsuario: () => {} }));
 
 import {
   alertasDaAnamnese,

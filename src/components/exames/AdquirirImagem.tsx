@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Camera, Check, FileText, FolderOpen, Loader2, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { comprimirExameImagem, salvarExameImagem, type TipoExame } from '@/lib/exameImagem';
 import { ehArquivoModelo3D } from '@/lib/modelo3d';
+import { confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
 
 /*
  * "Adquirir imagem": traz para o prontuário imagens de Scanner, Radiografia Digital,
@@ -125,7 +127,7 @@ function Miniatura({ arquivo, className = '' }: { arquivo: File; className?: str
     );
   }
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt="" className={`object-cover bg-slate-900 ${className}`} />;
+  return <img src={url} alt="" loading="lazy" decoding="async" className={`object-cover bg-slate-900 ${className}`} />;
 }
 
 /* --------------------- scanner / radiografia (pasta) ---------------------- */
@@ -669,9 +671,9 @@ export function AdquirirImagem({ pacienteId, pacienteNome, onFechar, onConcluir 
     setItens((atual) => atual.filter((i) => i.id !== id));
   }
 
-  function tentarFechar() {
+  async function tentarFechar() {
     if (enviando) return;
-    if (itens.length > 0 && !window.confirm('Descartar as imagens que ainda não foram importadas?')) return;
+    if (itens.length > 0 && !await confirmar('Descartar as imagens que ainda não foram importadas?', { perigo: true })) return;
     onFechar();
   }
 
@@ -711,7 +713,7 @@ export function AdquirirImagem({ pacienteId, pacienteNome, onFechar, onConcluir 
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-3">
+    <Modal onFechar={tentarFechar} rotulo="Adquirir imagens" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-3">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col">
         <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-slate-200">
           <div className="min-w-0">
@@ -851,6 +853,6 @@ export function AdquirirImagem({ pacienteId, pacienteNome, onFechar, onConcluir 
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

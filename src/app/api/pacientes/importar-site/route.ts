@@ -131,12 +131,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "servidor mal configurado" }, { status: 500 });
   }
 
+  // As fichas do site pertencem a UMA clínica (a principal). Sem isso, a busca por CPF
+  // alcançaria pacientes de outras clínicas e o insert cairia na primeira por acaso.
+  let clinicaSite = process.env.CLINICA_PRINCIPAL_ID?.trim().toLowerCase() || null;
+  if (!clinicaSite) {
+    const { data: primeira } = await supabase.from("clinicas").select("id").order("criado_em").limit(1).maybeSingle();
+    clinicaSite = (primeira?.id as string | undefined) ?? null;
+  }
+  if (!clinicaSite) {
+    console.error("importar-site: nenhuma clínica para receber a ficha");
+    return NextResponse.json({ error: "servidor mal configurado" }, { status: 500 });
+  }
+
   // Paciente do site que foi excluído no gerenciador não deve ser recriado
   const cpfHash = createHash("sha256").update(cpf).digest("hex");
   const { data: excluido } = await supabase
     .from("pacientes_excluidos")
     .select("cpf_hash")
     .eq("cpf_hash", cpfHash)
+    .eq("clinica_id", clinicaSite)
     .maybeSingle();
   if (excluido) {
     return NextResponse.json({ ignorado: "paciente excluído no gerenciador" });
@@ -149,6 +162,7 @@ export async function POST(req: Request) {
     .from("pacientes")
     .select("id, cpf")
     .eq("site_profile_id", p.id)
+    .eq("clinica_id", clinicaSite)
     .maybeSingle();
   if (erroVinculo) {
     console.error("importar-site: erro na busca por vínculo", erroVinculo);
@@ -163,6 +177,7 @@ export async function POST(req: Request) {
         .from("pacientes")
         .select("id")
         .eq("cpf", cpf)
+        .eq("clinica_id", clinicaSite)
         .neq("id", vinculado.id)
         .limit(1)
         .maybeSingle();
@@ -184,6 +199,7 @@ export async function POST(req: Request) {
     .from("pacientes")
     .select(colunas)
     .eq("cpf", cpf)
+    .eq("clinica_id", clinicaSite)
     .limit(1)
     .maybeSingle<Record<string, unknown>>();
   if (erroBusca) {
@@ -213,7 +229,7 @@ export async function POST(req: Request) {
   // 3) Paciente novo vindo do site, já vinculado à ficha.
   const { error } = await supabase
     .from("pacientes")
-    .insert({ ...dados, origem: "site", site_profile_id: p.id });
+    .insert({ ...dados, origem: "site", site_profile_id: p.id, clinica_id: clinicaSite });
   if (error) {
     console.error("importar-site: erro no insert", error);
     return NextResponse.json({ error: "erro ao inserir" }, { status: 500 });

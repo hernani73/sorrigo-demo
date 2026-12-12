@@ -2,10 +2,12 @@ import { LINK_AVALIACAO_DEMO, MODO_DEMO } from '@/lib/demo';
 // Páginas abertas ao paciente, sem login: confirmação de consulta e orçamento.
 // Elas não passam pelo protetor de acesso nem mostram o menu do gerenciador.
 const PREFIXOS_PUBLICOS = ['/confirmar/', '/orcamento/'];
+// Termos, privacidade e recuperação de senha abrem sem a sessão normal do gerenciador.
+const PAGINAS_PUBLICAS = ['/termos', '/privacidade', '/recuperar-senha', '/redefinir-senha'];
 
 export function ehRotaPublica(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return PREFIXOS_PUBLICOS.some((p) => pathname.startsWith(p));
+  return PAGINAS_PUBLICAS.includes(pathname) || PREFIXOS_PUBLICOS.some((p) => pathname.startsWith(p));
 }
 
 export const NOME_CLINICA = process.env.NEXT_PUBLIC_CLINICA_NOME || 'SorriGo';

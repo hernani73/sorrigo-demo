@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, Mail, Lock, User, Check, ArrowLeft } from 'lucide-react';
+import { problemaNaSenha, SENHA_MINIMA } from '@/lib/seguranca';
 
 const PLANOS = [
-  { id: 'essencial', nome: 'Essencial', preco: 'R$ 89/mês', desc: 'Agenda com confirmação, lembretes por e-mail, prontuário e orçamentos.' },
-  { id: 'consultorio', nome: 'Consultório', preco: 'R$ 149/mês', desc: 'Tudo do Essencial + WhatsApp, financeiro, relatórios, CRM e estoque.' },
+  { id: 'essencial', nome: 'Essencial', preco: 'R$ 69/mês', desc: 'Agenda com confirmação, lembretes por e-mail, prontuário e orçamentos.' },
+  { id: 'consultorio', nome: 'Consultório', preco: 'R$ 129/mês', desc: 'Tudo do Essencial + WhatsApp, financeiro, relatórios, CRM e estoque.' },
   { id: 'sistema_site', nome: 'Sistema + site', preco: 'R$ 249/mês', desc: 'Tudo do Consultório + site profissional e agendamento online.' },
 ];
 
@@ -20,9 +21,19 @@ export default function CadastroPage() {
     senha: '',
     plano: 'consultorio',
   });
+  const [aceite, setAceite] = useState(false);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState(false);
+
+  // A página de vendas abre /cadastro?plano=<id> com o plano escolhido já marcado.
+  useEffect(() => {
+    const pedido = new URLSearchParams(window.location.search).get('plano');
+    if (pedido && PLANOS.some((p) => p.id === pedido)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setForm((f) => ({ ...f, plano: pedido }));
+    }
+  }, []);
 
   function set(campo: keyof typeof form, valor: string) {
     setForm((f) => ({ ...f, [campo]: valor }));
@@ -30,13 +41,18 @@ export default function CadastroPage() {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
+    const senhaFraca = problemaNaSenha(form.senha, form.email);
+    if (senhaFraca) {
+      setErro(senhaFraca);
+      return;
+    }
     setLoading(true);
     setErro(null);
     try {
       const r = await fetch('/api/clinicas/cadastrar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, aceiteTermos: aceite }),
       });
       const j = await r.json();
       if (!r.ok) {
@@ -109,8 +125,8 @@ export default function CadastroPage() {
           </Campo>
 
           <Campo icone={Lock} label="Senha">
-            <input type="password" required minLength={6} value={form.senha} onChange={(e) => set('senha', e.target.value)}
-              placeholder="Mínimo 6 caracteres" className={ENTRADA} />
+            <input type="password" required minLength={SENHA_MINIMA} autoComplete="new-password" value={form.senha} onChange={(e) => set('senha', e.target.value)}
+              placeholder={`Mínimo ${SENHA_MINIMA} caracteres, com letras e números`} className={ENTRADA} />
           </Campo>
 
           <div>
@@ -135,7 +151,19 @@ export default function CadastroPage() {
             </div>
           </div>
 
-          <button type="submit" disabled={loading}
+          <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
+            <input type="checkbox" required checked={aceite} onChange={(e) => setAceite(e.target.checked)}
+              className="mt-0.5 accent-marca-600" />
+            <span>
+              Li e aceito os{' '}
+              <a href="/termos" target="_blank" rel="noopener" className="font-semibold text-marca-600 underline">Termos de Uso</a>{' '}
+              e a{' '}
+              <a href="/privacidade" target="_blank" rel="noopener" className="font-semibold text-marca-600 underline">Política de Privacidade</a>
+              , inclusive que a clínica é a controladora dos dados dos seus pacientes e o SorriGo, o operador.
+            </span>
+          </label>
+
+          <button type="submit" disabled={loading || !aceite}
             className="w-full flex items-center justify-center gap-2 bg-marca-600 hover:bg-marca-700 text-white py-2.5 rounded-lg text-sm font-semibold shadow-sm transition disabled:opacity-50">
             {loading ? 'Criando sua clínica...' : 'Começar os 14 dias grátis'}
           </button>
@@ -151,12 +179,12 @@ export default function CadastroPage() {
 
 function Campo({ icone: Icone, label, children }: { icone: typeof Building2; label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <label className="block text-xs font-bold uppercase text-slate-600 mb-1.5">{label}</label>
-      <div className="relative">
-        <Icone size={22} className="absolute left-3 top-2.5 text-slate-400 z-10" />
+    <label className="block">
+      <span className="block text-xs font-bold uppercase text-slate-600 mb-1.5">{label}</span>
+      <span className="relative block">
+        <Icone size={22} className="absolute left-3 top-2.5 text-slate-400 z-10" aria-hidden="true" />
         {children}
-      </div>
-    </div>
+      </span>
+    </label>
   );
 }

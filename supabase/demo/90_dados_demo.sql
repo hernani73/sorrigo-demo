@@ -53,6 +53,8 @@ DECLARE
   etapa uuid[];
   item_id uuid;
 BEGIN
+  -- A guarda do prontuário bloqueia excluir pacientes; aqui é a demo sendo recriada.
+  PERFORM set_config('sorrigo.permitir_exclusao', 'on', true);
   -- Limpa tudo (ordem respeita as chaves estrangeiras).
   DELETE FROM crm_atividades; DELETE FROM crm_negociacoes;
   DELETE FROM comissoes_pagamentos; DELETE FROM financeiro_cancelamentos;

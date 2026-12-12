@@ -2,6 +2,7 @@
 
 import { Camera, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import { ImgPrivada } from '@/components/ArquivoPrivado';
+import { Modal } from '@/components/ui/Modal';
 
 interface ModalFotoAmpliadaProps {
   nome: string;
@@ -22,7 +23,7 @@ export function ModalFotoAmpliada({
   onGaleria,
 }: ModalFotoAmpliadaProps) {
   return (
-    <div
+    <Modal onFechar={onFechar} rotulo="Foto ampliada"
       onClick={onFechar}
       className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
     >
@@ -87,6 +88,6 @@ export function ModalFotoAmpliada({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

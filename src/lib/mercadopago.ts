@@ -5,9 +5,16 @@ import { urlBase } from '@/lib/publico';
 // Preço mensal (BRL) de cada plano — precisa bater com o CHECK de clinicas.plano
 // e com o que a landing (hernanisouza.com.br/sorrigo) anuncia.
 export const PRECOS_PLANO: Record<string, number> = {
-  essencial: 89,
-  consultorio: 149,
+  essencial: 69,
+  consultorio: 129,
   sistema_site: 249,
+};
+
+// Valores de tabelas anteriores: quem já assina continua pagando o valor antigo,
+// e o webhook precisa continuar reconhecendo o plano dessas assinaturas.
+const PRECOS_ANTIGOS: Record<number, string> = {
+  89: 'essencial',
+  149: 'consultorio',
 };
 
 const NOMES_PLANO: Record<string, string> = {
@@ -27,6 +34,7 @@ type PreapprovalMP = {
   payer_id?: number;
   external_reference?: string;
   reason?: string;
+  auto_recurring?: { transaction_amount?: number };
 };
 
 /**
@@ -86,6 +94,19 @@ export async function buscarAssinatura(id: string): Promise<PreapprovalMP | null
   return (await resposta.json()) as PreapprovalMP;
 }
 
+/** Cancela a cobrança recorrente no Mercado Pago (antes de excluir uma clínica). */
+export async function cancelarAssinatura(id: string): Promise<{ ok: true } | { erro: string }> {
+  const token = tokenAcesso();
+  if (!token) return { erro: 'MERCADOPAGO_ACCESS_TOKEN não configurado' };
+  const resposta = await fetch(`https://api.mercadopago.com/preapproval/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'cancelled' }),
+  });
+  if (!resposta.ok) return { erro: 'falha ao cancelar a assinatura no Mercado Pago' };
+  return { ok: true };
+}
+
 /**
  * Valida a assinatura HMAC do webhook do Mercado Pago (header x-signature),
  * conforme https://www.mercadopago.com.br/developers — evita que qualquer um
@@ -123,4 +144,16 @@ export function statusClinicaParaPreapproval(statusMp: string): string | null {
   if (statusMp === 'paused') return 'atrasada';
   if (statusMp === 'cancelled') return 'cancelada';
   return null; // "pending" ainda não é cobrança confirmada — não muda nada
+}
+
+/**
+ * Plano que o Mercado Pago realmente cobra, pelo valor mensal da assinatura.
+ * O plano só pode mudar a partir daqui (webhook confirmado), nunca pelo que o
+ * navegador pediu ao criar o link de checkout.
+ */
+export function planoDoPreapproval(p: Pick<PreapprovalMP, 'auto_recurring'>): string | null {
+  const valor = p.auto_recurring?.transaction_amount;
+  if (typeof valor !== 'number') return null;
+  const achado = Object.entries(PRECOS_PLANO).find(([, preco]) => preco === valor);
+  return achado ? achado[0] : (PRECOS_ANTIGOS[valor] ?? null);
 }

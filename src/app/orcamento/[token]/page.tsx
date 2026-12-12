@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CheckCircle2, Printer } from 'lucide-react';
+import { AssinaturaPad } from '@/components/AssinaturaPad';
+import { moeda } from '@/lib/formatar';
+import { avisar } from '@/lib/avisos';
 
 interface OrcamentoVisivel {
   clinica: string;
@@ -21,6 +24,8 @@ interface OrcamentoVisivel {
   criado_em: string;
   aprovado_em: string | null;
   aprovado_pelo_paciente: boolean;
+  assinatura: string | null;
+  assinado_em: string | null;
   paciente: string;
   cpfFinal: string | null;
   profissional: { nome: string; cro: string | null } | null;
@@ -28,8 +33,6 @@ interface OrcamentoVisivel {
   podeAprovar: boolean;
 }
 
-const moeda = (v: number) =>
-  Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataBR = (iso: string) =>
   new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('pt-BR');
 
@@ -40,6 +43,7 @@ export default function OrcamentoPublicoPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [aceite, setAceite] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [assinatura, setAssinatura] = useState<string | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -61,17 +65,17 @@ export default function OrcamentoPublicoPage() {
     const r = await fetch(`/api/publico/orcamento/${token}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acao: 'aprovar' }),
+      body: JSON.stringify({ acao: 'aprovar', assinatura }),
     });
     const corpo = await r.json().catch(() => ({}));
     setEnviando(false);
     if (r.ok) setO(corpo);
-    else alert(corpo.erro || 'Não foi possível registrar.');
+    else avisar.erro(corpo.erro || 'Não foi possível registrar.');
   }
 
   if (erro || !o) {
     return (
-      <main className="min-h-screen bg-[#f4f6f8] flex items-center justify-center p-4">
+      <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
         <p className={`text-sm ${erro ? 'text-rose-700' : 'text-slate-500'}`}>{erro || 'Carregando...'}</p>
       </main>
     );
@@ -80,7 +84,7 @@ export default function OrcamentoPublicoPage() {
   const restante = Math.max(0, o.total - o.entrada);
 
   return (
-    <main className="min-h-screen bg-[#f4f6f8] print:bg-white py-6 px-3 print:p-0">
+    <main className="min-h-screen bg-slate-100 print:bg-white py-6 px-3 print:p-0">
       <style>{`@media print { @page { margin: 14mm; } }`}</style>
       <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg border border-slate-200 print:shadow-none print:border-0 print:rounded-none">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-marca-600 px-6 py-5">
@@ -179,6 +183,10 @@ export default function OrcamentoPublicoPage() {
                 <input type="checkbox" className="mt-1" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
                 Li o orçamento acima e estou de acordo com os procedimentos, valores e condições de pagamento.
               </label>
+              <div>
+                <p className="text-sm font-medium text-slate-700 mb-1">Assinatura digital (opcional)</p>
+                <AssinaturaPad onChange={setAssinatura} />
+              </div>
               <button type="button" disabled={!aceite || enviando} onClick={aprovar}
                 className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-lg disabled:opacity-40">
                 {enviando ? 'Registrando...' : 'Aprovar orçamento'}
@@ -191,7 +199,16 @@ export default function OrcamentoPublicoPage() {
           )}
 
           <div className="hidden print:grid grid-cols-2 gap-10 pt-14 text-xs text-center">
-            <p className="border-t border-black pt-1">Assinatura do paciente / responsável</p>
+            <div>
+              {o.assinatura && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={o.assinatura} alt="Assinatura do paciente" className="h-16 mx-auto object-contain" />
+              )}
+              <p className="border-t border-black pt-1">
+                Assinatura do paciente / responsável
+                {o.assinado_em ? ` — assinado digitalmente em ${new Date(o.assinado_em).toLocaleString('pt-BR')}` : ''}
+              </p>
+            </div>
             <p className="border-t border-black pt-1">{o.profissional?.nome ?? o.clinica}</p>
           </div>
 

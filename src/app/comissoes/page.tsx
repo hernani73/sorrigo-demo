@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase, buscarTodos } from '@/lib/supabase';
 import { ehBocaToda, extrairDadosProcedimento } from '@/lib/prontuario';
+import { diaSeguinte } from '@/lib/formatar';
 import { limitesDoMes, moeda, useProfissionais, type Profissional } from '@/lib/gestao';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Percent, Wallet } from 'lucide-react';
 import { RecursoBloqueado } from '@/components/layout/RecursoBloqueado';
 import { planoAtual, planoLibera, type Plano } from '@/lib/planos';
+import { avisar, confirmar } from '@/lib/avisos';
 
 interface LinhaRealizada {
   id: string;
@@ -30,12 +32,6 @@ interface PagamentoComissao {
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 /** Dia seguinte (AAAA-MM-DD), para filtrar realizado_em < fim + 1 dia. */
-function diaSeguinte(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  d.setDate(d.getDate() + 1);
-  return d.toLocaleDateString('en-CA');
-}
-
 /**
  * Comissões: percentual de cada profissional sobre o valor dos procedimentos que
  * passaram a REALIZADO no mês. Procedimentos sem profissional contam para o padrão.
@@ -143,7 +139,7 @@ export default function ComissoesPage() {
     const valor = Number((r.comissao - r.pago).toFixed(2));
     if (valor <= 0) return;
     const rotuloMes = `${MESES[mes.getMonth()]}/${mes.getFullYear()}`;
-    if (!confirm(`Registrar o pagamento de ${moeda(valor)} a ${r.prof.nome} (comissão de ${rotuloMes})?\n\nSerá lançada uma despesa paga no Financeiro.`)) return;
+    if (!await confirmar(`Registrar o pagamento de ${moeda(valor)} a ${r.prof.nome} (comissão de ${rotuloMes})?\n\nSerá lançada uma despesa paga no Financeiro.`)) return;
     setPagando(r.chave);
     const hoje = new Date().toLocaleDateString('en-CA');
     const { data: lanc, error: erroLanc } = await supabase
@@ -161,7 +157,7 @@ export default function ComissoesPage() {
       .single();
     if (erroLanc) {
       setPagando(null);
-      alert('Erro ao lançar no Financeiro: ' + erroLanc.message);
+      avisar.erro('Erro ao lançar no Financeiro: ' + erroLanc.message);
       return;
     }
     const { error } = await supabase.from('comissoes_pagamentos').insert({
@@ -175,7 +171,7 @@ export default function ComissoesPage() {
       financeiro_lancamento_id: lanc?.id ?? null,
     });
     setPagando(null);
-    if (error) alert('Despesa lançada, mas houve erro ao registrar a comissão: ' + error.message);
+    if (error) avisar.erro('Despesa lançada, mas houve erro ao registrar a comissão: ' + error.message);
     recarregar();
   }
 

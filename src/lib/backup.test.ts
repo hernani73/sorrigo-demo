@@ -11,17 +11,34 @@ const ADMIN = '22222222-2222-2222-2222-222222222222';
 const PAC_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const PAC_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
-const comUsuario = (id: string | null) =>
+const comUsuario = (id: string | null, migracaoAplicada = true) =>
   ({
     auth: { getUser: async () => ({ data: { user: id ? { id } : null }, error: null }) },
+    from: () => ({
+      select: () => ({
+        limit: async () =>
+          migracaoAplicada
+            ? { data: [], error: null }
+            : { data: null, error: { code: '42703', message: 'column does not exist' } },
+      }),
+    }),
   }) as unknown as SupabaseClient;
 const pedido = (token?: string) =>
   new Request('http://x', { headers: token ? { authorization: `Bearer ${token}` } : {} });
 
+const tokenCom = (aal: string) =>
+  ['cabecalho', Buffer.from(JSON.stringify({ aal })).toString('base64url'), 'assinatura'].join('.');
+
 describe('acesso do desenvolvedor', () => {
   it('libera só o id configurado', async () => {
-    expect(await exigirDesenvolvedor(comUsuario(DEV), pedido('t'), DEV)).toHaveProperty('user');
-    expect(await exigirDesenvolvedor(comUsuario(ADMIN), pedido('t'), DEV)).toMatchObject({ status: 403 });
+    expect(await exigirDesenvolvedor(comUsuario(DEV), pedido(tokenCom('aal2')), DEV)).toHaveProperty('user');
+    expect(await exigirDesenvolvedor(comUsuario(ADMIN), pedido(tokenCom('aal2')), DEV)).toMatchObject({ status: 403 });
+  });
+  it('exige o código do autenticador (aal2) mesmo para o id configurado', async () => {
+    expect(await exigirDesenvolvedor(comUsuario(DEV), pedido(tokenCom('aal1')), DEV)).toMatchObject({ status: 403 });
+  });
+  it('antes da migração, não exige o código (ainda não há como cadastrá-lo)', async () => {
+    expect(await exigirDesenvolvedor(comUsuario(DEV, false), pedido(tokenCom('aal1')), DEV)).toHaveProperty('user');
   });
   it('recusa sem sessão e sem a variável configurada', async () => {
     expect(await exigirDesenvolvedor(comUsuario(DEV), pedido(), DEV)).toMatchObject({ status: 401 });

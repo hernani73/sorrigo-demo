@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import * as XLSX from 'xlsx';
 import { supabase, buscarTodos } from '@/lib/supabase';
 import { formatarDataISO } from '@/lib/agenda';
 import {
@@ -12,6 +11,8 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
+import { avisar } from '@/lib/avisos';
+import { moeda } from '@/lib/formatar';
 
 interface PagamentoImportado {
   paciente_id: string | null;
@@ -23,11 +24,11 @@ interface PagamentoImportado {
   selecionado: boolean;
 }
 
-function normalizarDataBRparaISO(dataRaw: unknown): string {
+function normalizarDataBRparaISO(dataRaw: unknown, SSF: typeof import('xlsx').SSF): string {
   if (!dataRaw) return formatarDataISO(new Date());
 
   if (typeof dataRaw === 'number') {
-    const dataExcel = XLSX.SSF.parse_date_code(dataRaw);
+    const dataExcel = SSF.parse_date_code(dataRaw);
     if (dataExcel) {
       const ano = dataExcel.y;
       const mes = String(dataExcel.m).padStart(2, '0');
@@ -84,6 +85,8 @@ export default function ImportarFinanceiroPage() {
 
     try {
       const buffer = await file.arrayBuffer();
+      // Biblioteca de planilhas carregada só agora, ao abrir o arquivo (~150 KB a menos na tela).
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(buffer, { type: 'array' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const linhas = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
@@ -171,7 +174,7 @@ export default function ImportarFinanceiroPage() {
 
         const pacienteId = mapaPacientes.get(nomePac.toLowerCase()) || null;
         const dataISO =
-          colData !== -1 ? normalizarDataBRparaISO(linha[colData]) : normalizarDataBRparaISO('');
+          colData !== -1 ? normalizarDataBRparaISO(linha[colData], XLSX.SSF) : normalizarDataBRparaISO('', XLSX.SSF);
         const forma =
           colForma !== -1 && textos[colForma] ? textos[colForma] : 'Importado EasyDental';
         const obs =
@@ -190,7 +193,7 @@ export default function ImportarFinanceiroPage() {
 
       setItens(extraidos);
     } catch (err) {
-      alert('Erro ao ler planilha financeira: ' + ((err instanceof Error && err.message) || 'Formato inválido'));
+      avisar.erro('Erro ao ler planilha financeira: ' + ((err instanceof Error && err.message) || 'Formato inválido'));
     } finally {
       setProcessando(false);
     }
@@ -216,7 +219,7 @@ export default function ImportarFinanceiroPage() {
       const lote = payload.slice(i, i + tamanhoLote);
       const { error } = await supabase.from('paciente_pagamentos').insert(lote);
       if (error) {
-        alert('Erro ao importar pagamentos: ' + error.message);
+        avisar.erro('Erro ao importar pagamentos: ' + error.message);
         setImportando(false);
         return;
       }
@@ -301,7 +304,7 @@ export default function ImportarFinanceiroPage() {
           <div className="px-5 py-4 bg-slate-50 border-b flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="font-bold text-sm text-slate-800">
-                {totalValidos} lançamento(s) pronto(s) — Soma: R$ {somaTotal.toFixed(2)}
+                {totalValidos} lançamento(s) pronto(s) — Soma: {moeda(somaTotal)}
               </div>
               {totalSemPaciente > 0 && (
                 <div className="text-xs text-amber-700 flex items-center gap-1.5">
@@ -344,7 +347,7 @@ export default function ImportarFinanceiroPage() {
 
                 <div className="flex items-center gap-3 ml-auto">
                   <span className="font-extrabold text-emerald-700 text-sm">
-                    R$ {item.valor.toFixed(2)}
+                    {moeda(item.valor)}
                   </span>
                   {!item.paciente_id && (
                     <span className="px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">

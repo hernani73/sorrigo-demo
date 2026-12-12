@@ -1,3 +1,4 @@
+import { avisarSuporte } from '@/lib/aviso-suporte';
 import { NextResponse } from 'next/server';
 import { supabaseServidor } from '@/lib/supabase-servidor';
 import { usuarioAutenticado } from '@/lib/equipe';
@@ -55,12 +56,20 @@ export async function POST(request: Request) {
   if (!email) return NextResponse.json({ erro: 'usuário sem e-mail cadastrado' }, { status: 400 });
 
   const resultado = await criarAssinatura({ clinicaId: clinica.id, plano, email });
-  if ('erro' in resultado) return NextResponse.json({ erro: resultado.erro }, { status: 502 });
+  if ('erro' in resultado) {
+    await avisarSuporte('assinatura não abriu o pagamento', {
+      Clínica: clinica.nome, 'E-mail': email, Plano: plano, Motivo: resultado.erro,
+    });
+    return NextResponse.json(
+      { erro: 'Não foi possível abrir o pagamento agora. Já fomos avisados e vamos entrar em contato.' },
+      { status: 502 }
+    );
+  }
 
-  await supabase
-    .from('clinicas')
-    .update({ mp_preapproval_id: resultado.id, plano })
-    .eq('id', clinica.id);
+  // O plano NÃO é gravado aqui: só o webhook, depois que o Mercado Pago
+  // confirma a cobrança, muda clinicas.plano (senão bastaria pedir o link
+  // do plano mais caro para liberar os recursos sem pagar).
+  await supabase.from('clinicas').update({ mp_preapproval_id: resultado.id }).eq('id', clinica.id);
 
   return NextResponse.json({ initPoint: resultado.initPoint });
 }

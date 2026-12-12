@@ -3,16 +3,10 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mensagemLembrete } from '@/lib/agenda';
 import { NOME_CLINICA, linkConfirmacao } from '@/lib/publico';
+import { escaparHtml } from '@/lib/formatar';
 import { identidadeDaClinica, normalizarRemetente, type IdentidadeEmail } from '@/lib/remetente';
 
-export function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+export { escaparHtml };
 
 /** Remetente dos e-mails ao paciente. Precisa ser de um domínio verificado no Resend. */
 export function remetentePaciente(): string {

@@ -4,14 +4,18 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { clinicaAtualId } from '@/lib/clinica';
 import { ExameIdoc } from '@/types/database';
-import { NegatoscopioModal } from '@/components/NegatoscopioModal';
 import { Box, Camera, Crop, ExternalLink, Plus, ScanLine, Trash2, Eye, Upload, FileText } from 'lucide-react';
 import { ImgPrivada, LinkPrivado } from '@/components/ArquivoPrivado';
 import { ehAparelhoDeToque, useRecorteFoto } from '@/components/RecorteFoto';
 import { comprimirExameImagem } from '@/lib/exameImagem';
-import { AdquirirImagem } from '@/components/exames/AdquirirImagem';
-import { Visualizador3D } from '@/components/exames/Visualizador3D';
 import { ehArquivoModelo3D } from '@/lib/modelo3d';
+import { dataBR } from '@/lib/formatar';
+import { avisar, confirmar } from '@/lib/avisos';
+import dynamic from 'next/dynamic';
+
+const EstudioImagem = dynamic(() => import('@/components/imagens/EstudioImagem').then((m) => m.EstudioImagem));
+const AdquirirImagem = dynamic(() => import('@/components/exames/AdquirirImagem').then((m) => m.AdquirirImagem));
+const Visualizador3D = dynamic(() => import('@/components/exames/Visualizador3D').then((m) => m.Visualizador3D));
 
 interface VisualizadorIdocProps {
   pacienteId: string;
@@ -72,10 +76,10 @@ export function VisualizadorIdoc({
     if (!abrirAdquirir) return;
     onAdquirirAberto?.();
     void Promise.resolve().then(() => setAdquirirAberto(true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reage só ao pedido de abrir vindo do cabeçalho
   }, [abrirAdquirir]);
 
-  // Exame aberto no Negatoscópio (modal em tela cheia)
+  // Exame aberto no Estúdio de Imagem (modal em tela cheia)
   const [exameAberto, setExameAberto] = useState<ExameIdoc | null>(null);
   // Escaneamento oral (modelo 3D) aberto no visualizador 3D
   const [modeloAberto, setModeloAberto] = useState<ExameIdoc | null>(null);
@@ -119,7 +123,7 @@ export function VisualizadorIdoc({
       setImagemOriginal(recebido);
       setArquivoSelecionado(otimizado);
     } catch {
-      alert(
+      avisar.erro(
         'Não foi possível ler este arquivo como imagem. Use JPG, PNG ou WEBP (ou PDF). ' +
           'Arquivos ZIP, DICOM (.dcm) e TIF precisam ser convertidos antes.'
       );
@@ -151,7 +155,7 @@ export function VisualizadorIdoc({
     onFotoRecebidaUsada?.();
     const foto = fotoRecebida;
     void Promise.resolve().then(() => prepararArquivo(foto, true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reage só à foto nova vinda do cabeçalho
   }, [fotoRecebida]);
 
   async function handleAdicionarExame(e: React.FormEvent) {
@@ -166,7 +170,7 @@ export function VisualizadorIdoc({
       const extensao = arquivoPdf ? 'pdf' : 'jpg';
       const clinicaId = await clinicaAtualId();
       if (!clinicaId) {
-        alert('Clínica não encontrada. Recarregue a página.');
+        avisar.erro('Clínica não encontrada. Recarregue a página.');
         setSalvando(false);
         return;
       }
@@ -182,7 +186,7 @@ export function VisualizadorIdoc({
         });
 
       if (uploadError) {
-        alert('Erro ao enviar arquivo para a nuvem: ' + uploadError.message);
+        avisar.erro('Erro ao enviar arquivo para a nuvem: ' + uploadError.message);
         setSalvando(false);
         return;
       }
@@ -206,7 +210,7 @@ export function VisualizadorIdoc({
     setSalvando(false);
 
     if (error) {
-      alert('Erro ao cadastrar exame: ' + error.message);
+      avisar.erro('Erro ao cadastrar exame: ' + error.message);
       return;
     }
 
@@ -223,14 +227,16 @@ export function VisualizadorIdoc({
   }
 
   async function excluirExame(id: string) {
-    const confirmou = window.confirm('Deseja remover este exame do prontuário?');
+    const confirmou = await confirmar(
+      'Deseja remover este exame do prontuário? Ele sai da lista, mas fica registrado na aba Histórico.',
+      { perigo: true }
+    );
     if (!confirmou) return;
 
     const { error } = await supabase.from('exames_idoc').delete().eq('id', id);
-    if (!error) {
-      if (exameAberto?.id === id) setExameAberto(null);
-      onAtualizar();
-    }
+    if (error) return avisar.erro('Não foi possível remover o exame: ' + error.message);
+    if (exameAberto?.id === id) setExameAberto(null);
+    onAtualizar();
   }
 
   return (
@@ -265,10 +271,10 @@ export function VisualizadorIdoc({
 
           <form onSubmit={handleAdicionarExame} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visualizadoridoc-descricao-do-exame" className="block text-xs font-semibold text-slate-700 mb-1">
                 Descrição do Exame *
               </label>
-              <input
+              <input id="visualizadoridoc-descricao-do-exame"
                 ref={tituloRef}
                 type="text"
                 required
@@ -281,8 +287,8 @@ export function VisualizadorIdoc({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tipo</label>
-                <select
+                <label htmlFor="visualizadoridoc-tipo" className="block text-xs font-semibold text-slate-700 mb-1">Tipo</label>
+                <select id="visualizadoridoc-tipo"
                   value={tipo}
                   onChange={(e) =>
                     setTipo(
@@ -299,10 +305,10 @@ export function VisualizadorIdoc({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="visualizadoridoc-dente-opcional" className="block text-xs font-semibold text-slate-700 mb-1">
                   Dente (Opcional)
                 </label>
-                <input
+                <input id="visualizadoridoc-dente-opcional"
                   type="number"
                   min={11}
                   max={85}
@@ -375,10 +381,10 @@ export function VisualizadorIdoc({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label htmlFor="visualizadoridoc-link-do-exame-no-portal-idoc-opcional" className="block text-xs font-semibold text-slate-700 mb-1">
                 Link do Exame no Portal iDoc (Opcional)
               </label>
-              <input
+              <input id="visualizadoridoc-link-do-exame-no-portal-idoc-opcional"
                 type="url"
                 value={urlIdoc}
                 onChange={(e) => setUrlIdoc(e.target.value)}
@@ -389,10 +395,10 @@ export function VisualizadorIdoc({
 
             {!arquivoSelecionado && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="visualizadoridoc-ou-url-externa-da-imagem" className="block text-xs font-semibold text-slate-700 mb-1">
                   Ou URL Externa da Imagem
                 </label>
-                <input
+                <input id="visualizadoridoc-ou-url-externa-da-imagem"
                   type="url"
                   value={imagemUrl}
                   onChange={(e) => setImagemUrl(e.target.value)}
@@ -478,7 +484,7 @@ export function VisualizadorIdoc({
                           <button
                             type="button"
                             onClick={() => setExameAberto(exame)}
-                            title="Abrir no Negatoscópio"
+                            title="Abrir no Estúdio de Imagem"
                             className="shrink-0 w-20 h-14 rounded bg-black overflow-hidden border border-slate-300 cursor-pointer"
                           >
                             { }
@@ -501,7 +507,7 @@ export function VisualizadorIdoc({
                             </span>
                           )}
                           <span className="text-xs font-medium text-slate-600">
-                            {exame.data_exame}
+                            {dataBR(exame.data_exame)}
                           </span>
                         </div>
                         <div className="font-semibold text-slate-800 text-sm mt-1">
@@ -544,7 +550,7 @@ export function VisualizadorIdoc({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
                         >
                           <Eye size={18} />
-                          Negatoscópio
+                          Estúdio de Imagem
                         </button>
                       )}
 
@@ -596,11 +602,14 @@ export function VisualizadorIdoc({
         />
       )}
 
-      {/* Negatoscópio em tela cheia (sempre visível, independente da rolagem) */}
+      {/* Estúdio de Imagem em tela cheia (sempre visível, independente da rolagem) */}
       {exameAberto && exameAberto.imagem_url && !ehArquivoModelo3D(exameAberto.imagem_url) && (
-        <NegatoscopioModal
+        <EstudioImagem
           imagemUrl={exameAberto.imagem_url}
           titulo={`${exameAberto.titulo} — ${pacienteNome}`}
+          pacienteId={pacienteId}
+          imagensPaciente={exames}
+          onSalvo={onAtualizar}
           onFechar={() => setExameAberto(null)}
         />
       )}

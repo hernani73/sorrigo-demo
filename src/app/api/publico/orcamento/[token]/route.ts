@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { clinicaExibida } from '@/lib/clinica-servidor';
 import { supabaseServidor } from '@/lib/supabase-servidor';
 import { type OrcamentoPublico, lerOrcamento, podeAprovar } from '@/lib/orcamentos-servidor';
+import { hojeSaoPaulo } from '@/lib/formatar';
 import { TOKEN_UUID } from '@/lib/publico';
 
 export const runtime = 'nodejs';
@@ -28,6 +29,8 @@ function paraPaciente(o: OrcamentoPublico) {
     criado_em: o.criado_em,
     aprovado_em: o.aprovado_em,
     aprovado_pelo_paciente: o.aprovado_pelo_paciente,
+    assinatura: o.assinatura_paciente,
+    assinado_em: o.assinado_em,
     paciente: o.paciente?.nome ?? '',
     cpfFinal: cpf.length >= 4 ? cpf.slice(-4) : null,
     profissional: o.profissional
@@ -62,8 +65,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const { supabase, o } = r;
 
   let acao: unknown;
+  let assinatura: unknown;
   try {
-    ({ acao } = await request.json());
+    ({ acao, assinatura } = await request.json());
   } catch {
     return NextResponse.json({ erro: 'JSON inválido' }, { status: 400 });
   }
@@ -72,14 +76,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     return NextResponse.json({ erro: 'este orçamento não pode mais ser aprovado pelo link' }, { status: 409 });
   }
 
-  const { error } = await supabase
+  // Assinatura desenhada (opcional): PNG em data URL, com limite de tamanho.
+  let assinaturaPng: string | null = null;
+  if (typeof assinatura === 'string' && assinatura) {
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(assinatura) || assinatura.length > 400_000) {
+      return NextResponse.json({ erro: 'assinatura inválida' }, { status: 400 });
+    }
+    assinaturaPng = assinatura;
+  }
+  const agora = new Date().toISOString();
+  const hoje = hojeSaoPaulo();
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null;
+
+  const { data: aprovado, error } = await supabase
     .from('orcamentos')
-    .update({ status: 'APROVADO', aprovado_em: new Date().toISOString(), aprovado_pelo_paciente: true })
-    .eq('id', o.id);
+    .update({
+      status: 'APROVADO',
+      aprovado_em: agora,
+      aprovado_pelo_paciente: true,
+      ...(assinaturaPng ? { assinatura_paciente: assinaturaPng, assinado_em: agora, assinatura_ip: ip } : {}),
+    })
+    .eq('id', o.id)
+    .in('status', ['RASCUNHO', 'ENVIADO'])
+    .or(`validade.is.null,validade.gte.${hoje}`)
+    .select('id')
+    .maybeSingle();
   if (error) {
     console.error('orçamento público: falha ao aprovar', error);
     return NextResponse.json({ erro: 'não foi possível registrar' }, { status: 500 });
   }
+  if (!aprovado) return NextResponse.json({ erro: 'o orçamento foi alterado; atualize a página' }, { status: 409 });
   const atualizado = await lerOrcamento(supabase, { id: o.id });
   const { nome } = await clinicaExibida(supabase, o.clinica_id);
   return NextResponse.json({ ...paraPaciente(atualizado ?? o), clinica: nome });

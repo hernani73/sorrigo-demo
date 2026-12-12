@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { BellRing, ExternalLink, Mail, MessageCircle, Star, Trash2, User } from 'lucide-react';
+import type { PointerEvent, ReactNode } from 'react';
+import { BellRing, Copy, ExternalLink, Mail, MessageCircle, Star, Trash2, User } from 'lucide-react';
 import {
   type Agendamento,
   type StatusAgendamento,
@@ -22,6 +22,14 @@ interface CartaoAgendamentoProps {
   onExcluir: (item: Agendamento) => void;
   /** Alça para arrastar a borda de baixo (quando o agendamento termina nesta linha). */
   alca?: ReactNode;
+  /** Começa a arrastar o cartão para outro horário ou dia (mouse, ou toque longo no celular). */
+  onArrastar?: (item: Agendamento, e: PointerEvent<HTMLElement>) => void;
+  /** Entra no modo "colar cópia": o próximo horário tocado recebe um clone. */
+  onDuplicar?: (item: Agendamento) => void;
+  /** Este cartão está sendo arrastado agora. */
+  arrastando?: boolean;
+  /** Preenche a altura do bloco da grade (a duração define o tamanho). */
+  preencher?: boolean;
 }
 
 function formatarMomento(iso: string): string {
@@ -71,6 +79,10 @@ export function CartaoAgendamento({
   onAlterarStatus,
   onExcluir,
   alca,
+  onArrastar,
+  onDuplicar,
+  arrastando,
+  preencher,
 }: CartaoAgendamentoProps) {
   const ehCompromisso = item.procedimento.startsWith('COMPROMISSO');
   const desmarcado = item.status === 'DESMARCADO';
@@ -84,8 +96,11 @@ export function CartaoAgendamento({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
+      onPointerDown={onArrastar ? (e) => onArrastar(item, e) : undefined}
       style={{ backgroundColor: desmarcado ? '#f1f5f9' : item.cor || '#fef08a' }}
-      className={`relative group/alca rounded-lg px-3 py-2 border flex items-center justify-between gap-2 shadow-2xs ${
+      className={`relative group/alca rounded-lg px-3 py-2 border flex items-center justify-between gap-2 shadow-2xs [-webkit-touch-callout:none] ${
+        onArrastar ? 'cursor-grab' : ''
+      } ${arrastando ? 'opacity-40' : ''} ${preencher ? 'h-full overflow-hidden' : ''} ${
         ehCompromisso
           ? 'border-l-4 border-l-slate-700 border-black/15'
           : desmarcado
@@ -177,6 +192,16 @@ export function CartaoAgendamento({
               </option>
             ))}
           </select>
+        )}
+        {onDuplicar && (
+          <button
+            type="button"
+            onClick={() => onDuplicar(item)}
+            title="Duplicar: escolha o horário da cópia"
+            className="p-1.5 text-slate-700 hover:text-marca-700 rounded"
+          >
+            <Copy size={19} />
+          </button>
         )}
         <button
           type="button"

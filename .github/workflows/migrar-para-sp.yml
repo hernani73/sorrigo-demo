@@ -1,0 +1,163 @@
+name: Migrar banco para São Paulo
+
+# Roda só quando alguém clica em "Run workflow" na aba Actions. Nunca roda sozinho.
+# Lê o projeto Supabase antigo (hgsdental, EUA) e grava no novo (hgsdental-sp, São Paulo).
+# O projeto antigo só é lido, e a Vercel continua apontando para ele.
+#
+# Segredos (Settings > Secrets and variables > Actions):
+#   ANTIGO_DB, NOVO_DB      connection string do Session pooler de cada projeto, com a senha
+#   ANTIGO_CHAVE, NOVO_CHAVE chave secreta (service_role) de cada projeto; só para fotos e exames
+#
+# Nenhum dado de paciente vai para o log nem fica guardado no GitHub: o log mostra só
+# contagens, não há artifacts, e os arquivos do dump são apagados no fim, mesmo se der erro.
+
+on:
+  workflow_dispatch:
+    inputs:
+      etapa:
+        description: 'O que fazer (conferir só mostra números)'
+        type: choice
+        default: conferir
+        options: [conferir, copiar-banco, copiar-arquivos, tudo]
+      confirmacao:
+        description: 'Para gravar no projeto novo, digite COPIAR'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrar-para-sp
+  cancel-in-progress: false
+
+env:
+  REF_ANTIGO: otcdbzomxrwrecqnteiz
+  REF_NOVO: ibmwkaphaqogjaikmgvc
+  PSQL: /usr/lib/postgresql/17/bin/psql
+
+jobs:
+  migrar:
+    name: Migrar (${{ inputs.etapa }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANTIGO_DB: ${{ secrets.ANTIGO_DB }}
+      NOVO_DB: ${{ secrets.NOVO_DB }}
+      ETAPA: ${{ inputs.etapa }}
+      CONFIRMACAO: ${{ inputs.confirmacao }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir segredos, projetos e confirmação
+        run: |
+          set -euo pipefail
+          [ -n "$ANTIGO_DB" ] || { echo "::error::Falta o segredo ANTIGO_DB."; exit 1; }
+          [ -n "$NOVO_DB" ] || { echo "::error::Falta o segredo NOVO_DB."; exit 1; }
+          case "$ANTIGO_DB" in *"$REF_ANTIGO"*) ;; *) echo "::error::ANTIGO_DB não é a do projeto hgsdental (EUA)."; exit 1;; esac
+          case "$NOVO_DB" in *"$REF_NOVO"*) ;; *) echo "::error::NOVO_DB não é a do projeto hgsdental-sp (São Paulo)."; exit 1;; esac
+          if [ "$ETAPA" != conferir ] && [ "$CONFIRMACAO" != COPIAR ]; then
+            echo "::error::Para gravar no projeto novo, digite COPIAR no campo de confirmação."; exit 1
+          fi
+          echo "Projetos conferidos. Etapa: $ETAPA"
+
+      - name: Instalar psql 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          "$PSQL" --version
+
+      - name: Números do banco antigo (antes)
+        run: '"$PSQL" "$ANTIGO_DB" -X -v ON_ERROR_STOP=1 -f scripts/migracao-sp/contagens.sql'
+
+      - name: Números do banco novo (antes)
+        run: '"$PSQL" "$NOVO_DB" -X -v ON_ERROR_STOP=1 -f scripts/migracao-sp/contagens.sql'
+
+      - name: Conferir que o banco novo está vazio
+        if: inputs.etapa == 'copiar-banco' || inputs.etapa == 'tudo'
+        run: |
+          set -euo pipefail
+          tabelas=$("$PSQL" "$NOVO_DB" -X -tA -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r','p')")
+          usuarios=$("$PSQL" "$NOVO_DB" -X -tA -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM auth.users")
+          if [ "$tabelas" != 0 ] || [ "$usuarios" != 0 ]; then
+            echo "::error::O banco novo já tem $tabelas tabelas e $usuarios usuários. Para copiar de novo, o projeto novo precisa estar vazio."
+            exit 1
+          fi
+          echo "Banco novo vazio."
+
+      - uses: supabase/setup-cli@v1
+        if: inputs.etapa == 'copiar-banco' || inputs.etapa == 'tudo'
+        with:
+          version: latest
+
+      - name: Copiar banco e usuários (dump do antigo, restauração no novo)
+        if: inputs.etapa == 'copiar-banco' || inputs.etapa == 'tudo'
+        env:
+          DUMP: ${{ runner.temp }}/dump
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$DUMP"
+          # Mostra só a primeira linha de cada erro, com valores entre aspas ou parênteses
+          # trocados por "…", para nenhum dado de paciente cair no log.
+          resumir_erros() { grep -E 'ERROR|FATAL|psql:' "$1" | grep -vE 'CONTEXT|DETAIL|LINE' | head -5 | sed -E 's/"[^"]*"/"…"/g; s/\([^)]*\)/(…)/g' || true; }
+
+          supabase db dump --db-url "$ANTIGO_DB" -f "$DUMP/roles.sql" --role-only
+          supabase db dump --db-url "$ANTIGO_DB" -f "$DUMP/schema.sql"
+          supabase db dump --db-url "$ANTIGO_DB" -f "$DUMP/data.sql" --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          "$PSQL" "$ANTIGO_DB" -X -v ON_ERROR_STOP=1 -f scripts/migracao-sp/gerar-extras.sql -o "$DUMP/extras.sql"
+          for f in roles schema data extras; do echo "$f.sql: $(wc -c < "$DUMP/$f.sql") bytes"; done
+
+          if ! "$PSQL" -X --single-transaction --variable ON_ERROR_STOP=1 \
+              --file "$DUMP/roles.sql" --file "$DUMP/schema.sql" \
+              --command 'SET session_replication_role = replica' \
+              --file "$DUMP/data.sql" --dbname "$NOVO_DB" > /dev/null 2> "$DUMP/erros.txt"; then
+            echo "::error::A restauração falhou e nada foi gravado no banco novo (transação única)."
+            resumir_erros "$DUMP/erros.txt"
+            exit 1
+          fi
+          echo "Banco e usuários restaurados."
+
+          if ! "$PSQL" "$NOVO_DB" -X -v ON_ERROR_STOP=1 -f "$DUMP/extras.sql" > /dev/null 2> "$DUMP/erros.txt"; then
+            echo "::error::Falhou ao recriar as regras dos arquivos e os gatilhos de login."
+            resumir_erros "$DUMP/erros.txt"
+            exit 1
+          fi
+          echo "Regras dos arquivos e gatilhos de login recriados."
+
+      - name: Apagar arquivos do dump
+        if: always()
+        env:
+          DUMP: ${{ runner.temp }}/dump
+        run: rm -rf "$DUMP"
+
+      - uses: actions/setup-node@v4
+        if: inputs.etapa == 'copiar-arquivos' || inputs.etapa == 'tudo'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        if: inputs.etapa == 'copiar-arquivos' || inputs.etapa == 'tudo'
+        run: npm ci --ignore-scripts
+
+      - name: Copiar fotos e exames
+        if: inputs.etapa == 'copiar-arquivos' || inputs.etapa == 'tudo'
+        env:
+          ANTIGO_URL: https://${{ env.REF_ANTIGO }}.supabase.co
+          NOVO_URL: https://${{ env.REF_NOVO }}.supabase.co
+          ANTIGO_CHAVE: ${{ secrets.ANTIGO_CHAVE }}
+          NOVO_CHAVE: ${{ secrets.NOVO_CHAVE }}
+        run: |
+          [ -n "$ANTIGO_CHAVE" ] && [ -n "$NOVO_CHAVE" ] || { echo "::error::Faltam os segredos ANTIGO_CHAVE e NOVO_CHAVE."; exit 1; }
+          node scripts/migracao-sp/copiar-arquivos.mjs --copiar
+
+      - name: Números do banco antigo (depois)
+        if: inputs.etapa != 'conferir'
+        run: '"$PSQL" "$ANTIGO_DB" -X -v ON_ERROR_STOP=1 -f scripts/migracao-sp/contagens.sql'
+
+      - name: Números do banco novo (depois)
+        if: inputs.etapa != 'conferir'
+        run: '"$PSQL" "$NOVO_DB" -X -v ON_ERROR_STOP=1 -f scripts/migracao-sp/contagens.sql'

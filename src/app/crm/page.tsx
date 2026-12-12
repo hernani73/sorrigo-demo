@@ -35,6 +35,8 @@ import { ModalImportarLeads } from '@/components/crm/ModalImportarLeads';
 import { AcaoPorParametro } from '@/components/layout/AcaoPorParametro';
 import { RecursoBloqueado } from '@/components/layout/RecursoBloqueado';
 import { planoAtual, planoLibera, type Plano } from '@/lib/planos';
+import { avisar } from '@/lib/avisos';
+import { Carregando } from '@/components/ui/Carregando';
 
 /** Negociações fechadas há mais que isso saem do quadro (a menos que se peça para ver). */
 const DIAS_FECHADOS_VISIVEIS = 30;
@@ -259,7 +261,7 @@ export default function CrmPage() {
     const { error } = await supabase.from('crm_negociacoes').update({ etapa_id: etapa.id }).eq('id', id);
     if (error) {
       setNegociacoes(anterior);
-      alert('Não foi possível mover: ' + error.message);
+      avisar.erro('Não foi possível mover: ' + error.message);
       return;
     }
     recarregar();
@@ -375,7 +377,7 @@ export default function CrmPage() {
           </div>
 
           {carregando ? (
-            <div className="p-8 text-center text-slate-400">Carregando funil...</div>
+            <Carregando texto="Carregando funil..." className="p-8 text-center text-slate-400" />
           ) : (
             <div className="flex gap-2.5 overflow-x-auto pb-3 items-start">
               {etapasOrdenadas.map((etapa) => {

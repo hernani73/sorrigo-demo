@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   type Agendamento,
   conflitoDeHorario,
+  distribuirColunas,
+  linhaOcupada,
+  posicaoNaGrade,
   duracaoAteLinha,
   formatarDataISO,
   formatarTelefoneWhatsApp,
@@ -10,7 +13,6 @@ import {
   mensagemLembrete,
   minutosParaHora,
   ocupaHorario,
-  ultimaLinhaDaGrade,
 } from './agenda';
 
 const consulta = {
@@ -133,16 +135,42 @@ describe('redimensionar arrastando a borda', () => {
   });
 });
 
-describe('ultimaLinhaDaGrade', () => {
-  it('é a linha que contém o último minuto do agendamento', () => {
-    expect(ultimaLinhaDaGrade({ hora_inicio: '08:00', duracao_minutos: 30 })).toBe('08:00');
-    expect(ultimaLinhaDaGrade({ hora_inicio: '08:00', duracao_minutos: 60 })).toBe('08:30');
-    expect(ultimaLinhaDaGrade({ hora_inicio: '08:00', duracao_minutos: 20 })).toBe('08:00');
-    expect(ultimaLinhaDaGrade({ hora_inicio: '09:30', duracao_minutos: 45 })).toBe('10:00');
+describe('posicaoNaGrade', () => {
+  const base = { status: 'AGENDADO' as const };
+  it('ocupa as linhas de acordo com a duração', () => {
+    expect(posicaoNaGrade({ ...base, hora_inicio: '09:00', duracao_minutos: 90 })).toEqual({ topo: 2, linhas: 3 });
   });
+  it('encosta na borda quando passa dos limites da grade', () => {
+    expect(posicaoNaGrade({ ...base, hora_inicio: '07:00', duracao_minutos: 30 })).toEqual({ topo: 0, linhas: 1 });
+    expect(posicaoNaGrade({ ...base, hora_inicio: '19:00', duracao_minutos: 120 })).toEqual({ topo: 22, linhas: 1 });
+  });
+  it('desmarcado vira bloco de uma linha e não ocupa o horário', () => {
+    const ag = { hora_inicio: '09:00', duracao_minutos: 90, status: 'DESMARCADO' as const };
+    expect(posicaoNaGrade(ag).linhas).toBe(1);
+    expect(linhaOcupada(ag, '09:00')).toBe(false);
+  });
+  it('linhaOcupada cobre todas as linhas do bloco', () => {
+    const ag = { ...base, hora_inicio: '09:00', duracao_minutos: 60 };
+    expect(['08:30', '09:00', '09:30', '10:00'].map((h) => linhaOcupada(ag, h))).toEqual([false, true, true, false]);
+  });
+});
 
-  it('fica dentro da grade', () => {
-    expect(ultimaLinhaDaGrade({ hora_inicio: '18:00', duracao_minutos: 240 })).toBe('19:00');
-    expect(ultimaLinhaDaGrade({ hora_inicio: '07:00', duracao_minutos: 30 })).toBe('08:00');
+describe('distribuirColunas', () => {
+  const mk = (id: string, hora_inicio: string, duracao_minutos: number) => ({
+    id,
+    hora_inicio,
+    duracao_minutos,
+    status: 'AGENDADO' as const,
+  });
+  it('blocos separados ficam em coluna única', () => {
+    const r = distribuirColunas([mk('a', '09:00', 30), mk('b', '10:00', 30)]);
+    expect(r.get('a')).toEqual({ coluna: 0, colunas: 1 });
+    expect(r.get('b')).toEqual({ coluna: 0, colunas: 1 });
+  });
+  it('sobrepostos ficam lado a lado e reaproveitam coluna livre', () => {
+    const r = distribuirColunas([mk('a', '09:00', 90), mk('b', '09:30', 30), mk('c', '10:00', 30)]);
+    expect(r.get('a')).toEqual({ coluna: 0, colunas: 2 });
+    expect(r.get('b')).toEqual({ coluna: 1, colunas: 2 });
+    expect(r.get('c')).toEqual({ coluna: 1, colunas: 2 });
   });
 });

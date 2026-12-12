@@ -1,40 +1,54 @@
 'use client';
 
-import { abrirWhatsApp, urlWhatsApp } from '@/lib/demo';
-import { useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { useState, useEffect, useMemo, useCallback, type Dispatch, type MouseEvent as ReactMouseEvent, type SetStateAction } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   type Agendamento,
-  type StatusAgendamento,
-  HORARIOS_GRADE,
   conflitoDeHorario,
-  UNIDADES_INICIAIS,
   formatarDataISO,
-  formatarTelefoneWhatsApp,
-  horaParaMinutos,
-  mensagemAvaliacao,
-  mensagemLembrete,
-  minutosParaHora,
   ocupaHorario,
-  ultimaLinhaDaGrade,
 } from '@/lib/agenda';
-import { tokenSessao, usePrestadoresAgenda } from '@/lib/gestao';
+import { useNomesUnidades, usePrestadoresAgenda } from '@/lib/gestao';
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
-import { LINK_AVALIACAO_GOOGLE, linkConfirmacao } from '@/lib/publico';
+import { anteciparConsulta, invalidarConsulta, useConsulta } from '@/lib/cacheConsultas';
 import { CalendarioFiltros } from '@/components/agenda/CalendarioFiltros';
-import { CartaoAgendamento } from '@/components/agenda/CartaoAgendamento';
+import { GradeDia, type AcoesCartao } from '@/components/agenda/GradeDia';
+import { MenuContextoAgenda, type PosicaoMenu } from '@/components/agenda/MenuContextoAgenda';
+import { ModalClonarAgendamento } from '@/components/agenda/ModalClonarAgendamento';
+import { ModalMoverOuCopiar } from '@/components/agenda/ModalMoverOuCopiar';
+import { useAcoesAgendamento } from '@/components/agenda/useAcoesAgendamento';
 import { ModalNovoAgendamento } from '@/components/agenda/ModalNovoAgendamento';
 import { GradeSemana, diasDaSemana } from '@/components/agenda/GradeSemana';
 import { AcaoPorParametro } from '@/components/layout/AcaoPorParametro';
-import { AlcaRedimensionar } from '@/components/agenda/AlcaRedimensionar';
 import { useRedimensionarAgendamento } from '@/components/agenda/useRedimensionarAgendamento';
+import { useMoverAgendamento, type AlvoAgenda } from '@/components/agenda/useMoverAgendamento';
 import {
   ChevronLeft,
+  Copy,
+  X,
   ChevronRight,
   Plus,
   Search,
   Filter,
 } from 'lucide-react';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Carregando } from '@/components/ui/Carregando';
+import { ErroConsulta } from '@/components/ui/ErroConsulta';
+
+const SEM_AGENDAMENTOS: Agendamento[] = [];
+const chaveAgenda = (inicio: string, fim: string) => `agenda:${inicio}|${fim}`;
+
+async function buscarAgendamentos(inicio: string, fim: string): Promise<Agendamento[]> {
+  const { data: itens, error } = await supabase
+    .from('agendamentos')
+    .select('*, pacientes ( telefone, foto_url, email )')
+    .gte('data', inicio)
+    .lte('data', fim)
+    .order('data', { ascending: true })
+    .order('hora_inicio', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (itens as Agendamento[]) ?? [];
+}
 
 export default function AgendaPage() {
   const clinica = useClinicaAtual();
@@ -45,9 +59,6 @@ export default function AgendaPage() {
   });
 
   const [filtrosMobileAbertos, setFiltrosMobileAbertos] = useState(false);
-  const [agendamentos, setAgendamentos] = useState<Agendamento[]>([]);
-  // Data cujos agendamentos estão na tela; enquanto difere da data selecionada, está carregando.
-  const [dataCarregada, setDataCarregada] = useState<string | null>(null);
   const [buscaTexto, setBuscaTexto] = useState('');
 
   const prestadores = usePrestadoresAgenda();
@@ -58,52 +69,66 @@ export default function AgendaPage() {
     setSelecaoPrestadores((anterior) =>
       typeof valor === 'function' ? valor(anterior ?? prestadores.map((p) => p.nome)) : valor
     );
-  const [unidadesSelecionadas, setUnidadesSelecionadas] = useState<string[]>(UNIDADES_INICIAIS);
+  const unidades = useNomesUnidades();
+  // null = todas as unidades (inclusive nomes antigos que já não estão no cadastro).
+  const [selecaoUnidades, setSelecaoUnidades] = useState<string[] | null>(null);
+  const unidadesSelecionadas = selecaoUnidades ?? unidades;
+  const setUnidadesSelecionadas: Dispatch<SetStateAction<string[]>> = (valor) =>
+    setSelecaoUnidades((anterior) => (typeof valor === 'function' ? valor(anterior ?? unidades) : valor));
 
   const [modalAberto, setModalAberto] = useState(false);
   const [horaModal, setHoraModal] = useState('09:00');
   // Data do novo agendamento (na visão Semana pode ser outro dia que não o selecionado).
   const [dataModal, setDataModal] = useState<Date>(() => new Date());
   const [visao, setVisao] = useState<'DIA' | 'SEMANA'>('DIA');
+  // Agendamento aguardando o horário da cópia (botão Duplicar).
+  const [copiando, setCopiando] = useState<Agendamento | null>(null);
+  // Soltou com o dedo: pergunta se é para mover ou copiar.
+  const [escolha, setEscolha] = useState<{ item: Agendamento; alvo: AlvoAgenda } | null>(null);
+
+  // Menu do botão direito: copiar/colar e clonar em vários dias.
+  const [copiado, setCopiado] = useState<Agendamento | null>(null);
+  const [menu, setMenu] = useState<PosicaoMenu | null>(null);
+  const fecharMenu = useCallback(() => setMenu(null), []);
+  const [clonando, setClonando] = useState<Agendamento | null>(null);
 
   const dataISO = useMemo(() => formatarDataISO(dataSelecionada), [dataSelecionada]);
   const diasSemana = useMemo(() => diasDaSemana(dataSelecionada), [dataSelecionada]);
   // Intervalo carregado: o dia ou a semana (segunda a domingo).
   const inicioISO = visao === 'DIA' ? dataISO : formatarDataISO(diasSemana[0]);
   const fimISO = visao === 'DIA' ? dataISO : formatarDataISO(diasSemana[6]);
-  const chaveIntervalo = `${inicioISO}|${fimISO}`;
-  const carregando = dataCarregada !== chaveIntervalo;
+  // Agendamentos do intervalo na tela, guardados por intervalo (src/lib/cacheConsultas.ts):
+  // voltar a um dia já visto é instantâneo, e a lista se atualiza ao voltar para a aba.
+  // 10 s: o dia antecipado pelas setas abre sem buscar de novo; mudanças de outras pessoas
+  // chegam ao voltar para a aba, e as próprias recarregam na hora.
+  const consulta = useConsulta(chaveAgenda(inicioISO, fimISO), () => buscarAgendamentos(inicioISO, fimISO), {
+    frescoMs: 10_000,
+  });
+  const agendamentos = consulta.dados ?? SEM_AGENDAMENTOS;
+  const carregando = consulta.dados === undefined && !consulta.erro;
+  const { alterar: alterarLista, recarregar } = consulta;
+  const setAgendamentos = (mudar: (lista: Agendamento[]) => Agendamento[]) =>
+    alterarLista((atual) => mudar(atual ?? []));
 
-  async function buscarAgendamentos(inicio: string, fim: string): Promise<Agendamento[]> {
-    const { data: itens, error } = await supabase
-      .from('agendamentos')
-      .select('*, pacientes ( telefone, foto_url, email )')
-      .gte('data', inicio)
-      .lte('data', fim)
-      .order('data', { ascending: true })
-      .order('hora_inicio', { ascending: true });
-    return !error && itens ? (itens as Agendamento[]) : [];
-  }
-
-  // Recarrega o intervalo atual (após confirmar, salvar ou excluir).
+  // Recarrega o intervalo atual (após confirmar, salvar ou excluir). Os outros intervalos
+  // já vistos (ex.: a semana que contém este dia) ficam marcados para buscar de novo.
   async function carregarAgendamentos() {
-    const chave = chaveIntervalo;
-    const itens = await buscarAgendamentos(inicioISO, fimISO);
-    setAgendamentos(itens);
-    setDataCarregada(chave);
+    invalidarConsulta('agenda:');
+    await recarregar();
   }
 
+  // Busca com antecedência o período anterior e o seguinte: as setas abrem na hora.
   useEffect(() => {
-    let ativo = true;
-    buscarAgendamentos(inicioISO, fimISO).then((itens) => {
-      if (!ativo) return; // o usuário já trocou de data ou de visão
-      setAgendamentos(itens);
-      setDataCarregada(`${inicioISO}|${fimISO}`);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [inicioISO, fimISO]);
+    const passo = visao === 'SEMANA' ? 7 : 1;
+    for (const delta of [passo, -passo]) {
+      const ini = new Date(`${inicioISO}T12:00:00`);
+      const fim = new Date(`${fimISO}T12:00:00`);
+      ini.setDate(ini.getDate() + delta);
+      fim.setDate(fim.getDate() + delta);
+      const [a, b] = [formatarDataISO(ini), formatarDataISO(fim)];
+      anteciparConsulta(chaveAgenda(a, b), () => buscarAgendamentos(a, b));
+    }
+  }, [inicioISO, fimISO, visao]);
 
   function selecionarDia(novaData: Date) {
     setDataSelecionada(novaData);
@@ -128,81 +153,13 @@ export default function AgendaPage() {
     setVisao('DIA');
   }
 
-  async function enviarLembreteWhatsApp(item: Agendamento) {
-    const telBruto = item.pacientes?.telefone;
-    if (!telBruto) return;
-
-    const telFormatado = formatarTelefoneWhatsApp(telBruto);
-    if (!telFormatado) return;
-
-    // A mensagem leva o link para o paciente confirmar ou desmarcar sozinho.
-    // A consulta só vira "Confirmado" quando ele responder pelo link (ou a equipe marcar).
-    const link = item.confirmacao_token ? linkConfirmacao(item.confirmacao_token) : null;
-    const mensagem = mensagemLembrete(item, link);
-
-    abrirWhatsApp(urlWhatsApp(telFormatado, mensagem));
-
-    const { error } = await supabase
-      .from('agendamentos')
-      .update({ lembrete_enviado_em: new Date().toISOString(), lembrete_canal: 'WHATSAPP' })
-      .eq('id', item.id);
-    if (!error) carregarAgendamentos();
-  }
-
-  function pedirAvaliacaoWhatsApp(item: Agendamento) {
-    const telFormatado = formatarTelefoneWhatsApp(item.pacientes?.telefone ?? '');
-    if (!telFormatado || !clinica) return;
-    const mensagem = mensagemAvaliacao(item, clinica.nome, LINK_AVALIACAO_GOOGLE);
-    abrirWhatsApp(urlWhatsApp(telFormatado, mensagem));
-  }
-
-  async function enviarLembreteEmail(item: Agendamento) {
-    const token = await tokenSessao();
-    if (!token) return;
-    const resp = await fetch('/api/lembretes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ agendamentoId: item.id }),
-    });
-    const corpo = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      alert('Não foi possível enviar o e-mail: ' + (corpo.erro || resp.statusText));
-      return;
-    }
-    alert(`Lembrete enviado para ${item.pacientes?.email}.`);
-    carregarAgendamentos();
-  }
-
-  async function alterarStatus(item: Agendamento, status: StatusAgendamento) {
-    const alteracoes: Partial<Agendamento> = { status };
-    if (status === 'CONFIRMADO') {
-      alteracoes.confirmado_em = new Date().toISOString();
-      alteracoes.confirmado_por = 'EQUIPE';
-    }
-    const { error } = await supabase.from('agendamentos').update(alteracoes).eq('id', item.id);
-    if (error) {
-      alert('Erro ao alterar status: ' + error.message);
-      return;
-    }
-    carregarAgendamentos();
-  }
-
-  async function excluirAgendamento(item: Agendamento) {
-    const confirmar = window.confirm(
-      `Cancelar o agendamento de "${item.paciente_nome}" às ${item.hora_inicio.slice(0, 5)}?`
-    );
-    if (!confirmar) return;
-    const { error } = await supabase.from('agendamentos').delete().eq('id', item.id);
-    if (!error) {
-      carregarAgendamentos();
-    }
-  }
+  const acoes = useAcoesAgendamento(carregarAgendamentos, clinica);
 
   async function alterarDuracao(item: Agendamento, duracao: number) {
     const conflito = conflitoDeHorario(item, duracao, agendamentos);
     if (
       conflito &&
-      !window.confirm(
+      !await confirmar(
         `Com ${duracao} min, "${item.paciente_nome}" passa a coincidir com "${conflito.paciente_nome}" (${conflito.hora_inicio.slice(0, 5)}). Deseja manter assim mesmo?`
       )
     ) {
@@ -216,11 +173,107 @@ export default function AgendaPage() {
       .from('agendamentos')
       .update({ duracao_minutos: duracao })
       .eq('id', item.id);
-    if (error) alert('Erro ao alterar a duração: ' + error.message);
+    if (error) avisar.erro('Erro ao alterar a duração: ' + error.message);
     carregarAgendamentos();
   }
 
   const redimensionar = useRedimensionarAgendamento(alterarDuracao);
+
+  // Move o agendamento para outro horário/dia, ou cria uma cópia (clone) nele.
+  async function moverOuCopiar(item: Agendamento, alvo: AlvoAgenda, copiar: boolean) {
+    if (!copiar && alvo.data === item.data && alvo.hora === item.hora_inicio.slice(0, 5)) return;
+    const duracao = item.duracao_minutos || 30;
+    const conflito = ocupaHorario(item)
+      ? conflitoDeHorario(
+          { id: copiar ? '' : item.id, data: alvo.data, prestador: item.prestador, hora_inicio: alvo.hora },
+          duracao,
+          agendamentos
+        )
+      : undefined;
+    if (
+      conflito &&
+      !await confirmar(
+        `Às ${alvo.hora} "${item.paciente_nome}" passa a coincidir com "${conflito.paciente_nome}" (${conflito.hora_inicio.slice(0, 5)}). Deseja ${copiar ? 'copiar' : 'mover'} assim mesmo?`
+      )
+    ) {
+      return;
+    }
+
+    if (copiar) {
+      const { error } = await supabase.from('agendamentos').insert([
+        {
+          data: alvo.data,
+          hora_inicio: alvo.hora,
+          duracao_minutos: duracao,
+          paciente_id: item.paciente_id ?? null,
+          paciente_nome: item.paciente_nome,
+          procedimento: item.procedimento,
+          prestador: item.prestador,
+          unidade: item.unidade,
+          status: 'AGENDADO',
+          cor: item.cor || '#facc15',
+        },
+      ]);
+      if (error) avisar.erro('Erro ao copiar o agendamento: ' + error.message);
+      carregarAgendamentos();
+      return;
+    }
+
+    const alteracoes: Partial<Agendamento> = { data: alvo.data, hora_inicio: alvo.hora };
+    // Mudou o horário: a confirmação e o lembrete antigos já não valem.
+    if (item.status === 'AGENDADO' || item.status === 'CONFIRMADO') {
+      Object.assign(alteracoes, {
+        status: 'AGENDADO',
+        confirmado_em: null,
+        confirmado_por: null,
+        lembrete_enviado_em: null,
+        lembrete_canal: null,
+      });
+    }
+    // Mostra a mudança na hora; se o banco recusar, a recarga desfaz.
+    setAgendamentos((lista) => lista.map((ag) => (ag.id === item.id ? { ...ag, ...alteracoes } : ag)));
+    const { error } = await supabase.from('agendamentos').update(alteracoes).eq('id', item.id);
+    if (error) avisar.erro('Erro ao mover o agendamento: ' + error.message);
+    carregarAgendamentos();
+  }
+
+  function abrirMenuContexto(e: ReactMouseEvent<HTMLElement>) {
+    const alvo = e.target as HTMLElement;
+    const blocoEl = alvo.closest<HTMLElement>('[data-agendamento-id]');
+    const linhaEl = alvo.closest<HTMLElement>('[data-linha-hora]');
+    const item = blocoEl ? agendamentos.find((ag) => ag.id === blocoEl.dataset.agendamentoId) ?? null : null;
+    if (!item && !linhaEl) return; // fora da agenda: mantém o menu normal do navegador
+    e.preventDefault();
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      item,
+      hora: linhaEl?.dataset.linhaHora ?? null,
+      data: linhaEl?.dataset.linhaData ?? null,
+    });
+  }
+
+  const mover = useMoverAgendamento((item, alvo, { copiar, toque }) => {
+    if (toque) setEscolha({ item, alvo });
+    else moverOuCopiar(item, alvo, copiar);
+  });
+
+  // Clique num horário: cola a cópia (modo Duplicar) ou abre o novo agendamento.
+  function colarCopia(hora: string, data: Date) {
+    if (!copiando) return;
+    const item = copiando;
+    setCopiando(null);
+    moverOuCopiar(item, { data: formatarDataISO(data), hora }, true);
+  }
+
+  useEffect(() => {
+    if (!copiando) return;
+    const aoTeclar = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setCopiando(null);
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [copiando]);
 
   const agendamentosFiltrados = useMemo(() => {
     return agendamentos.filter((ag) => {
@@ -230,7 +283,7 @@ export default function AgendaPage() {
         selecaoPrestadores.length === 0 ||
         selecaoPrestadores.includes(ag.prestador);
       const matchUnidade =
-        unidadesSelecionadas.length === 0 || unidadesSelecionadas.includes(ag.unidade);
+        selecaoUnidades === null || selecaoUnidades.length === 0 || selecaoUnidades.includes(ag.unidade);
       const matchTexto =
         !buscaTexto.trim() ||
         ag.paciente_nome.toLowerCase().includes(buscaTexto.toLowerCase()) ||
@@ -238,7 +291,7 @@ export default function AgendaPage() {
 
       return matchPrestador && matchUnidade && matchTexto;
     });
-  }, [agendamentos, selecaoPrestadores, unidadesSelecionadas, buscaTexto, visao, dataISO]);
+  }, [agendamentos, selecaoPrestadores, selecaoUnidades, buscaTexto, visao, dataISO]);
 
   // Durante o arraste da borda, a grade mostra a duração nova antes de salvar.
   const agendamentosNaGrade = redimensionar.comPrevia(agendamentosFiltrados);
@@ -270,8 +323,14 @@ export default function AgendaPage() {
       year: 'numeric',
     });
   }, [dataSelecionada, visao, diasSemana]);
+  const acoesCartao: AcoesCartao = {
+    ...acoes,
+    onArrastar: mover.iniciar,
+    onDuplicar: setCopiando,
+  };
+
   return (
-    <div className="flex flex-col lg:flex-row bg-white min-h-full">
+    <div className="flex flex-col lg:flex-row bg-white min-h-full" onContextMenu={abrirMenuContexto}>
       <AcaoPorParametro onAcao={() => abrirNovoHorario('09:00')} />
       <div className="lg:hidden bg-slate-50 border-b border-slate-200 p-3 flex items-center justify-between gap-2">
         <button
@@ -302,6 +361,7 @@ export default function AgendaPage() {
         prestadores={prestadores}
         prestadoresSelecionados={prestadoresSelecionados}
         setPrestadoresSelecionados={setPrestadoresSelecionados}
+        unidades={unidades}
         unidadesSelecionadas={unidadesSelecionadas}
         setUnidadesSelecionadas={setUnidadesSelecionadas}
       />
@@ -318,6 +378,7 @@ export default function AgendaPage() {
             <button
               type="button"
               onClick={() => navegarDias(-1)}
+              aria-label={visao === 'SEMANA' ? 'Semana anterior' : 'Dia anterior'}
               className="p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 rounded-lg transition"
               title={visao === 'SEMANA' ? 'Semana anterior' : 'Dia anterior'}
             >
@@ -326,6 +387,7 @@ export default function AgendaPage() {
             <button
               type="button"
               onClick={() => navegarDias(1)}
+              aria-label={visao === 'SEMANA' ? 'Próxima semana' : 'Próximo dia'}
               className="p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 rounded-lg transition"
               title={visao === 'SEMANA' ? 'Próxima semana' : 'Próximo dia'}
             >
@@ -341,9 +403,11 @@ export default function AgendaPage() {
             <div className="relative flex-1 sm:w-56">
               <Search size={18} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
+                id="filtrar-agendamentos"
                 type="text"
                 value={buscaTexto}
                 onChange={(e) => setBuscaTexto(e.target.value)}
+                aria-label="Filtrar agendamentos exibidos"
                 placeholder="Filtrar agendamentos..."
                 className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:bg-white focus:border-marca-400"
               />
@@ -354,6 +418,7 @@ export default function AgendaPage() {
                   key={v}
                   type="button"
                   onClick={() => setVisao(v)}
+                  aria-pressed={visao === v}
                   className={`px-3 py-1 rounded-md transition ${
                     visao === v ? 'bg-white text-marca-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                   }`}
@@ -383,121 +448,121 @@ export default function AgendaPage() {
             </span>
           )}
         </div>
-        {visao === 'SEMANA' ? (
+        {copiando && (
+          <div className="bg-marca-50 border-b border-marca-200 px-4 py-2 flex items-center gap-2 text-[13px] text-marca-800">
+            <Copy size={16} className="shrink-0" />
+            <span className="flex-1 min-w-0">
+              Toque no horário (em qualquer dia) para colar a cópia de{' '}
+              <strong className="truncate">{copiando.paciente_nome}</strong>.
+            </span>
+            <button
+              type="button"
+              onClick={() => setCopiando(null)}
+              className="inline-flex items-center gap-1 font-bold bg-white border border-marca-300 px-2 py-1 rounded-lg shrink-0"
+            >
+              <X size={14} /> Cancelar
+            </button>
+          </div>
+        )}
+        {consulta.erro && consulta.dados !== undefined && (
+          <div className="border-b border-slate-200 p-3">
+            <ErroConsulta
+              mensagem={`Não foi possível atualizar a agenda: ${consulta.erro}`}
+              onTentar={() => void consulta.recarregar()}
+              carregando={consulta.carregando}
+              compacto
+            />
+          </div>
+        )}
+        {consulta.erro && consulta.dados === undefined ? (
+          <div className="p-4">
+            <ErroConsulta
+              mensagem={`Não foi possível carregar a agenda: ${consulta.erro}`}
+              onTentar={() => void consulta.recarregar()}
+              carregando={consulta.carregando}
+            />
+          </div>
+        ) : visao === 'SEMANA' ? (
           carregando ? (
-            <div className="p-8 text-center text-sm text-slate-400">Carregando semana...</div>
+            <Carregando texto="Carregando semana..." className="p-8 text-center text-sm text-slate-400" />
           ) : (
             <GradeSemana
               dataSelecionada={dataSelecionada}
               agendamentos={agendamentosNaGrade}
               onAbrirDia={abrirDia}
-              onNovoHorario={(data, hora) => abrirNovoHorario(hora, data)}
+              onNovoHorario={(data, hora) => (copiando ? colarCopia(hora, data) : abrirNovoHorario(hora, data))}
+              onMover={mover.iniciar}
+              moverArrastandoId={mover.arrastandoId}
+              modoCopia={Boolean(copiando)}
               onRedimensionar={redimensionar.iniciar}
               arrastandoId={redimensionar.arrastandoId}
             />
           )
         ) : (
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-200">
+        <div className="flex-1 overflow-y-auto">
           {carregando ? (
-            <div className="p-8 text-center text-sm text-slate-400">Carregando agenda...</div>
+            <Carregando texto="Carregando agenda..." className="p-8 text-center text-sm text-slate-400" />
           ) : (
-            HORARIOS_GRADE.map((hora) => {
-              const minAtual = horaParaMinutos(hora);
-
-              const itensIniciando = agendamentosNaGrade.filter(
-                (ag) => ag.hora_inicio.slice(0, 5) === hora
-              );
-
-              const itensEmAndamento = agendamentosNaGrade.filter((ag) => {
-                if (!ocupaHorario(ag)) return false;
-                const inicio = horaParaMinutos(ag.hora_inicio);
-                const fim = inicio + (ag.duracao_minutos || 30);
-                return minAtual > inicio && minAtual < fim;
-              });
-
-              const horarioOcupado = itensIniciando.some(ocupaHorario) || itensEmAndamento.length > 0;
-
-              // A alça de arrastar fica na linha onde o agendamento termina.
-              const alcaSeTermina = (ag: Agendamento) =>
-                ocupaHorario(ag) && ultimaLinhaDaGrade(ag) === hora ? (
-                  <AlcaRedimensionar
-                    onPointerDown={(e) => redimensionar.iniciar(ag, e)}
-                    ativa={redimensionar.arrastandoId === ag.id}
-                  />
-                ) : null;
-
-              return (
-                <div
-                  key={hora}
-                  data-linha-hora={hora}
-                  data-linha-data={dataISO}
-                  className="flex min-h-[48px] group hover:bg-slate-50/80"
-                >
-                  <div className="w-14 sm:w-16 shrink-0 border-r border-slate-200 bg-slate-50/60 px-2 py-3 text-right text-xs font-semibold text-slate-500">
-                    {hora}
-                  </div>
-
-                  <div
-                    onClick={() => {
-                      if (!horarioOcupado) abrirNovoHorario(hora);
-                    }}
-                    className={`flex-1 p-1.5 flex flex-col gap-1.5 relative ${
-                      horarioOcupado ? 'cursor-default' : 'cursor-pointer'
-                    }`}
-                  >
-                    {itensIniciando.map((item) => (
-                      <CartaoAgendamento
-                        key={item.id}
-                        item={item}
-                        onWhatsApp={enviarLembreteWhatsApp}
-                        onEmail={enviarLembreteEmail}
-                        onPedirAvaliacao={LINK_AVALIACAO_GOOGLE && clinica?.principal ? pedirAvaliacaoWhatsApp : undefined}
-                        onAlterarStatus={alterarStatus}
-                        onExcluir={excluirAgendamento}
-                        alca={alcaSeTermina(item)}
-                      />
-                    ))}
-
-                    {itensEmAndamento.map((item) => {
-                      const ehCompromisso = item.procedimento.startsWith('COMPROMISSO');
-                      const horaFim = minutosParaHora(
-                        horaParaMinutos(item.hora_inicio) + (item.duracao_minutos || 30)
-                      );
-
-                      return (
-                        <div
-                          key={`${item.id}-${hora}`}
-                          style={{ backgroundColor: item.cor || '#fef08a' }}
-                          className={`relative group/alca rounded-md px-3 py-1 border opacity-75 flex items-center justify-between text-[13px] text-slate-800 ${
-                            ehCompromisso
-                              ? 'border-l-4 border-l-slate-700 border-dashed border-black/20'
-                              : 'border-dashed border-black/15'
-                          }`}
-                        >
-                          <span className="font-medium truncate">
-                            ↳ Continuação: <strong>{item.paciente_nome}</strong> (até {horaFim})
-                          </span>
-                          <span className="text-[12px] uppercase font-bold tracking-wide text-slate-600 shrink-0 ml-2">
-                            Ocupado
-                          </span>
-                          {alcaSeTermina(item)}
-                        </div>
-                      );
-                    })}
-
-                    {!horarioOcupado && (
-                      <div className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[13px] text-marca-600 font-medium px-2 py-1.5 flex items-center gap-1 transition-opacity">
-                        <Plus size={16} /> Toque para agendar às {hora}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })
+            <GradeDia
+              dataISO={dataISO}
+              agendamentos={agendamentosNaGrade}
+              modoCopia={Boolean(copiando)}
+              onClicarHorario={(hora) => (copiando ? colarCopia(hora, dataSelecionada) : abrirNovoHorario(hora))}
+              acoes={acoesCartao}
+              moverArrastandoId={mover.arrastandoId}
+              onRedimensionar={redimensionar.iniciar}
+              arrastandoId={redimensionar.arrastandoId}
+            />
           )}
         </div>
         )}
       </div>
+      {mover.arrasto && (
+        <div
+          style={{
+            left: mover.arrasto.x + 14,
+            top: mover.arrasto.y + 14,
+            backgroundColor: mover.arrasto.item.cor || '#fef08a',
+          }}
+          className="fixed z-[70] pointer-events-none max-w-[14rem] truncate rounded-lg border border-black/20 px-2.5 py-1.5 text-xs font-bold text-slate-900 shadow-lg"
+        >
+          {mover.arrasto.copiar && <Copy size={13} className="inline mr-1 -mt-0.5" />}
+          {mover.arrasto.item.hora_inicio.slice(0, 5)} {mover.arrasto.item.paciente_nome}
+        </div>
+      )}
+      {menu && (
+        <MenuContextoAgenda
+          menu={menu}
+          copiado={copiado}
+          onFechar={fecharMenu}
+          onCopiar={setCopiado}
+          onClonar={setClonando}
+          onColar={(item, alvo) => moverOuCopiar(item, alvo, true)}
+          onNovo={abrirNovoHorario}
+        />
+      )}
+      {clonando && (
+        <ModalClonarAgendamento
+          item={clonando}
+          onFechar={() => setClonando(null)}
+          onClonado={() => {
+            setClonando(null);
+            carregarAgendamentos();
+          }}
+        />
+      )}
+      {escolha && (
+        <ModalMoverOuCopiar
+          item={escolha.item}
+          alvo={escolha.alvo}
+          onFechar={() => setEscolha(null)}
+          onEscolher={(copiar) => {
+            const { item, alvo } = escolha;
+            setEscolha(null);
+            moverOuCopiar(item, alvo, copiar);
+          }}
+        />
+      )}
       {modalAberto && (
         <ModalNovoAgendamento
           data={dataModal}
@@ -507,6 +572,7 @@ export default function AgendaPage() {
             (ag) => ag.data === formatarDataISO(dataModal) && ocupaHorario(ag)
           )}
           prestadores={prestadores}
+          unidades={unidades}
           onFechar={() => setModalAberto(false)}
           onSalvo={() => {
             setModalAberto(false);

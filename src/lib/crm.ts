@@ -2,6 +2,7 @@
 
 import { formatarDataISO, formatarTelefoneWhatsApp } from '@/lib/agenda';
 import { urlWhatsApp } from '@/lib/demo';
+import { dataBR } from '@/lib/formatar';
 
 export const MIGRATION_CRM = 'supabase/migrations/20261124b_crm_vendas.sql';
 
@@ -128,11 +129,7 @@ export function linkWhatsApp(telefone: string | null | undefined, mensagem = '')
   return urlWhatsApp(numero, mensagem);
 }
 
-export function dataBR(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const [a, m, d] = iso.slice(0, 10).split('-');
-  return `${d}/${m}/${a}`;
-}
+export { dataBR };
 
 export function momentoBR(iso: string): string {
   return new Date(iso).toLocaleString('pt-BR', {

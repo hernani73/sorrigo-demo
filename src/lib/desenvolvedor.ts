@@ -1,4 +1,5 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { nivelDoToken } from './seguranca';
 
 // Acesso do desenvolvedor do sistema (não é um papel de clínica): só o usuário cujo
 // id está em DESENVOLVEDOR_USER_ID, variável que existe apenas no servidor.
@@ -19,5 +20,18 @@ export async function exigirDesenvolvedor(
   if (!esperado || data.user.id.toLowerCase() !== esperado) {
     return { erro: 'acesso restrito ao desenvolvedor', status: 403 };
   }
+  // O painel abre os dados de todas as clínicas: exige sempre o segundo fator, a partir
+  // da migração 20261229 (antes dela ninguém tem como cadastrar o aplicativo pelo app).
+  if (nivelDoToken(token) !== 'aal2' && (await segundoFatorAtivo(supabase))) {
+    return { erro: 'confirme o código do aplicativo autenticador para abrir o painel', status: 403 };
+  }
   return { user: data.user };
+}
+
+// Colunas ausentes no PostgREST: a migração 20261229 ainda não foi aplicada.
+const COLUNA_AUSENTE = ['42703', 'PGRST204'];
+
+async function segundoFatorAtivo(supabase: SupabaseClient): Promise<boolean> {
+  const { error } = await supabase.from('clinicas').select('exige_dois_fatores').limit(1);
+  return !(error && COLUNA_AUSENTE.includes(error.code));
 }

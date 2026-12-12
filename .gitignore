@@ -42,3 +42,6 @@ next-env.d.ts
 
 # exemplo de variáveis (sem valores reais)
 !.env.example
+
+# Ferramentas locais
+.claude/

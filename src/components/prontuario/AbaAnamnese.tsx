@@ -11,6 +11,8 @@ import {
   emailUsuarioAtual,
 } from '@/lib/gestao';
 import { AlertTriangle, ClipboardList, Printer, Save } from 'lucide-react';
+import { avisar } from '@/lib/avisos';
+import { Carregando } from '@/components/ui/Carregando';
 
 interface AbaAnamneseProps {
   pacienteId: string;
@@ -87,7 +89,7 @@ export function AbaAnamnese({ pacienteId, pacienteNome, anamnese, onSalvo }: Aba
     const { error } = await supabase.from('anamneses').upsert(payload, { onConflict: 'paciente_id' });
     setSalvando(false);
     if (error) {
-      alert('Erro ao salvar anamnese: ' + error.message);
+      avisar.erro('Erro ao salvar anamnese: ' + error.message);
       return;
     }
     onSalvo();
@@ -101,7 +103,7 @@ export function AbaAnamnese({ pacienteId, pacienteNome, anamnese, onSalvo }: Aba
       </div>
     );
   }
-  if (!perguntas) return <div className="text-xs text-slate-400 p-4">Carregando anamnese...</div>;
+  if (!perguntas) return <Carregando texto="Carregando anamnese..." className="text-xs text-slate-400 p-4" />;
 
   return (
     <div className="space-y-4">
@@ -197,8 +199,8 @@ export function AbaAnamnese({ pacienteId, pacienteNome, anamnese, onSalvo }: Aba
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">Observações do profissional</label>
-          <textarea rows={3} value={observacoes} onChange={(e) => setObservacoes(e.target.value)}
+          <label htmlFor="abaanamnese-observacoes-do-profissional" className="block text-xs font-bold text-slate-700 mb-1">Observações do profissional</label>
+          <textarea id="abaanamnese-observacoes-do-profissional" rows={3} value={observacoes} onChange={(e) => setObservacoes(e.target.value)}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500" />
         </div>
 

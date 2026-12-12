@@ -84,6 +84,13 @@ body {
   outline-offset: 1px;
 }
 
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--marca-500);
+  outline-offset: 1px;
+}
+
 ::selection {
   background: var(--marca-200);
 }
@@ -124,5 +131,25 @@ body {
     border: none !important;
     box-shadow: none !important;
     background: white !important;
+  }
+
+  /* Contrato e TCLE são longos: absoluto (não fixo) para continuar nas páginas seguintes. */
+  #area-impressao-contrato,
+  #area-impressao-contrato * {
+    visibility: visible;
+  }
+  #area-impressao-contrato {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 24px;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+  #area-impressao-contrato .nao-quebrar {
+    break-inside: avoid;
   }
 }
