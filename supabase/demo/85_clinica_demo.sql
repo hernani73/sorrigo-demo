@@ -18,3 +18,6 @@ SELECT c.id, u.nome
  CROSS JOIN (VALUES ('Clínica Principal'), ('Unidade Centro')) AS u(nome)
  WHERE c.slug = 'hgsodonto'
 ON CONFLICT (clinica_id, nome) DO NOTHING;
+
+-- Visitante da demo não tem o aplicativo autenticador: sem exigir o segundo fator.
+UPDATE public.clinicas SET exige_dois_fatores = false WHERE slug = 'hgsodonto';

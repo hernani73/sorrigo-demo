@@ -1198,6 +1198,9 @@ SELECT c.id, u.nome
  WHERE c.slug = 'hgsodonto'
 ON CONFLICT (clinica_id, nome) DO NOTHING;
 
+-- Visitante da demo não tem o aplicativo autenticador: sem exigir o segundo fator.
+UPDATE public.clinicas SET exige_dois_fatores = false WHERE slug = 'hgsodonto';
+
 -- ===== 90_dados_demo.sql =====
 -- Demonstração: dados 100% fictícios.
 -- Cria a função public.demo_popular(), que APAGA todos os dados clínicos e
