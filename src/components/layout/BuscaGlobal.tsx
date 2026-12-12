@@ -6,13 +6,16 @@ import { ArrowRight, CornerDownLeft, Search, User, X, type LucideIcon } from 'lu
 import { supabase } from '@/lib/supabase';
 import { formatarCPF, formatarTelefone } from '@/lib/cpf';
 import { planoAtual } from '@/lib/planos';
-import { acoesRapidasParaPlano, itensMenuParaPlano, normalizar } from './navegacao';
+import { semAcento } from '@/lib/formatar';
+import { acoesRapidasParaPlano, itensMenuParaPlano } from './navegacao';
+import { Modal } from '@/components/ui/Modal';
 
 interface PacienteBusca {
   id: string;
   nome: string;
   cpf?: string | null;
   telefone?: string | null;
+  arquivado_em?: string | null;
 }
 
 interface Opcao {
@@ -50,10 +53,10 @@ export function BuscaGlobal({ onFechar }: { onFechar: () => void }) {
     const timer = setTimeout(async () => {
       setBuscando(true);
       const digitos = t.replace(/\D/g, '');
-      let consulta = supabase.from('pacientes').select('id, nome, cpf, telefone').order('nome').limit(7);
+      let consulta = supabase.from('pacientes').select('id, nome, cpf, telefone, arquivado_em').order('nome').limit(7);
       consulta = digitos.length >= 4 && digitos.length === t.replace(/[\s.\-()/]/g, '').length
         ? consulta.or(`cpf.ilike.%${digitos}%,telefone.ilike.%${digitos}%`)
-        : consulta.ilike('nome', `%${t}%`);
+        : consulta.ilike('nome', `%${t.replace(/[\\%_]/g, '\\$&')}%`);
       const { data } = await consulta;
       if (!ativo) return;
       setPacientes(data || []);
@@ -66,13 +69,17 @@ export function BuscaGlobal({ onFechar }: { onFechar: () => void }) {
   }, [termo]);
 
   const opcoes = useMemo<Opcao[]>(() => {
-    const t = normalizar(termo.trim());
+    const t = semAcento(termo.trim());
     const pacs: Opcao[] = t.length >= 2
       ? pacientes.map((p) => ({
           chave: 'p' + p.id,
           secao: 'Pacientes',
           rotulo: p.nome,
-          detalhe: [p.cpf ? `CPF ${formatarCPF(p.cpf)}` : '', p.telefone ? formatarTelefone(p.telefone) : '']
+          detalhe: [
+            p.arquivado_em ? 'Arquivado' : '',
+            p.cpf ? `CPF ${formatarCPF(p.cpf)}` : '',
+            p.telefone ? formatarTelefone(p.telefone) : '',
+          ]
             .filter(Boolean)
             .join(' • '),
           icone: User,
@@ -80,7 +87,7 @@ export function BuscaGlobal({ onFechar }: { onFechar: () => void }) {
         }))
       : [];
     const acoes: Opcao[] = acoesRapidasParaPlano(plano)
-      .filter((a) => !t || normalizar(a.rotulo).includes(t))
+      .filter((a) => !t || semAcento(a.rotulo).includes(t))
       .map((a) => ({
         chave: 'a' + a.href,
         secao: 'Ações',
@@ -89,7 +96,7 @@ export function BuscaGlobal({ onFechar }: { onFechar: () => void }) {
         href: a.href,
       }));
     const telas: Opcao[] = itensMenuParaPlano(plano)
-      .filter((i) => !t || normalizar(`${i.rotulo} ${i.descricao} ${i.sinonimos ?? ''}`).includes(t))
+      .filter((i) => !t || semAcento(`${i.rotulo} ${i.descricao} ${i.sinonimos ?? ''}`).includes(t))
       .map((i) => ({
         chave: 't' + i.href,
         secao: 'Ir para',
@@ -139,7 +146,7 @@ export function BuscaGlobal({ onFechar }: { onFechar: () => void }) {
   let secaoAnterior = '';
 
   return (
-    <div
+    <Modal rotulo="Busca"
       onClick={onFechar}
       className="fixed inset-0 z-[60] bg-slate-900/40 backdrop-blur-[2px] flex items-start justify-center p-4 pt-[12vh]"
     >
@@ -232,6 +239,6 @@ export function BuscaGlobal({ onFechar }: { onFechar: () => void }) {
           </span>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

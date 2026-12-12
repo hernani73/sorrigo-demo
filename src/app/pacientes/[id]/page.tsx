@@ -1,5 +1,6 @@
 'use client';
 
+import { colunasEnderecoParaSalvar, formatarCep, somenteDigitosCep } from '@/lib/cep';
 import { useEffect, useState, useCallback, useRef, Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -9,23 +10,12 @@ import { comprimirImagem } from '@/lib/comprimirImagem';
 import { calcularIdade } from '@/lib/prontuario';
 import { HistoricoProcedimentos } from '@/components/prontuario/HistoricoProcedimentos';
 import type { StatusProcedimento } from '@/components/prontuario/MenuAcoesProcedimento';
-import {
-  AbaDadosCadastrais,
-  type FormDadosPaciente,
-} from '@/components/prontuario/AbaDadosCadastrais';
-import { ModalFotoAmpliada } from '@/components/prontuario/ModalFotoAmpliada';
-import { ModalEditarProcedimento } from '@/components/prontuario/ModalEditarProcedimento';
-import { ModalDetalhesProcedimento } from '@/components/prontuario/ModalDetalhesProcedimento';
+import type { FormDadosPaciente } from '@/components/prontuario/AbaDadosCadastrais';
 import { tipoDetalhe } from '@/lib/detalhesClinicos';
 import { Paciente, OdontogramaRegistro, ExameIdoc } from '@/types/database';
 import { OdontogramaSVG } from '@/components/odontograma/OdontogramaSVG';
-import { FinanceiroPaciente } from '@/components/financeiro/FinanceiroPaciente';
-import { VisualizadorIdoc } from '@/components/exames/VisualizadorIdoc';
-import { GeradorDocumentos } from '@/components/documentos/GeradorDocumentos';
-import { AbaAnamnese } from '@/components/prontuario/AbaAnamnese';
-import { AbaOrcamentos } from '@/components/orcamentos/AbaOrcamentos';
-import { AbaAutorizacoes } from '@/components/autorizacoes/AbaAutorizacoes';
-import { type Anamnese, alertasDaAnamnese, anamneseDesatualizada, moeda } from '@/lib/gestao';
+import { ProgramarRetorno } from '@/components/retornos/ProgramarRetorno';
+import { alertasDaAnamnese, anamneseDesatualizada, moeda } from '@/lib/gestao';
 import { formatarCPF, formatarTelefone } from '@/lib/cpf';
 import {
   AlertTriangle,
@@ -43,6 +33,48 @@ import {
 } from 'lucide-react';
 import { ImgPrivada } from '@/components/ArquivoPrivado';
 import { useRecorteFoto } from '@/components/RecorteFoto';
+import { avisar, confirmar } from '@/lib/avisos';
+import { useConsulta } from '@/lib/cacheConsultas';
+import { buscarFichaPaciente, chaveFichaPaciente } from '@/lib/fichaPaciente';
+import { meuPapel } from '@/lib/meuPapel';
+import { podeVerClinico, type Papel } from '@/lib/papeis';
+import { Carregando } from '@/components/ui/Carregando';
+import { TabList, TabPanel } from '@/components/ui/Tabs';
+import dynamic from 'next/dynamic';
+
+const ModalFotoAmpliada = dynamic(() => import('@/components/prontuario/ModalFotoAmpliada').then((m) => m.ModalFotoAmpliada));
+const ModalEditarProcedimento = dynamic(() => import('@/components/prontuario/ModalEditarProcedimento').then((m) => m.ModalEditarProcedimento));
+const ModalDetalhesProcedimento = dynamic(() => import('@/components/prontuario/ModalDetalhesProcedimento').then((m) => m.ModalDetalhesProcedimento));
+const FinanceiroPaciente = dynamic(() => import('@/components/financeiro/FinanceiroPaciente').then((m) => m.FinanceiroPaciente), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const VisualizadorIdoc = dynamic(() => import('@/components/exames/VisualizadorIdoc').then((m) => m.VisualizadorIdoc), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const GeradorDocumentos = dynamic(() => import('@/components/documentos/GeradorDocumentos').then((m) => m.GeradorDocumentos), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const ContratoTcle = dynamic(() => import('@/components/documentos/ContratoTcle').then((m) => m.ContratoTcle), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const AbaAnamnese = dynamic(() => import('@/components/prontuario/AbaAnamnese').then((m) => m.AbaAnamnese), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const AbaOrcamentos = dynamic(() => import('@/components/orcamentos/AbaOrcamentos').then((m) => m.AbaOrcamentos), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const AbaAutorizacoes = dynamic(() => import('@/components/autorizacoes/AbaAutorizacoes').then((m) => m.AbaAutorizacoes), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const AbaHistorico = dynamic(() => import('@/components/prontuario/AbaHistorico').then((m) => m.AbaHistorico), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const AcessosProntuario = dynamic(() => import('@/components/prontuario/AcessosProntuario').then((m) => m.AcessosProntuario), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
+const AbaDadosCadastrais = dynamic(() => import('@/components/prontuario/AbaDadosCadastrais').then((m) => m.AbaDadosCadastrais), {
+  loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
+});
 
 const ABAS = [
   { id: 'odontograma', rotulo: 'Tratamento' },
@@ -50,12 +82,44 @@ const ABAS = [
   { id: 'orcamentos', rotulo: 'Orçamentos' },
   { id: 'autorizacoes', rotulo: 'Autorizações' },
   { id: 'financeiro', rotulo: 'Financeiro' },
-  { id: 'exames', rotulo: 'Exames (iDoc)' },
+  { id: 'exames', rotulo: 'Imagens (iDoc)' },
   { id: 'documentos', rotulo: 'Documentos' },
   { id: 'dados', rotulo: 'Dados Cadastrais' },
+  { id: 'historico', rotulo: 'Histórico' },
 ] as const;
 
 type AbaProntuario = (typeof ABAS)[number]['id'];
+
+// Abas com dado clínico sensível: a recepção não vê (o banco também não devolve).
+const ABAS_CLINICAS: ReadonlySet<AbaProntuario> = new Set<AbaProntuario>(['anamnese', 'exames', 'historico']);
+
+const SEM_REGISTROS: OdontogramaRegistro[] = [];
+const SEM_EXAMES: ExameIdoc[] = [];
+
+function formDoPaciente(p: Paciente | null): FormDadosPaciente {
+  return {
+    nome: p?.nome || '',
+    cpf: p?.cpf || '',
+    telefone: p?.telefone || '',
+    data_nascimento: p?.data_nascimento || '',
+    sexo: p?.sexo || '',
+    profissao: p?.profissao || '',
+    endereco: p?.endereco || '',
+    numero: p?.numero || '',
+    complemento: p?.complemento || '',
+    bairro: p?.bairro || '',
+    cidade: p?.cidade || '',
+    uf: p?.uf || '',
+    alergias: p?.alergias || '',
+    email: p?.email || '',
+    convenio_id: p?.convenio_id || '',
+    rg: p?.rg || '',
+    cep: p?.cep ? formatarCep(p.cep) : '',
+    responsavel_nome: p?.responsavel_nome || '',
+    responsavel_rg: p?.responsavel_rg || '',
+    responsavel_cpf: p?.responsavel_cpf || '',
+  };
+}
 
 function ConteudoProntuario() {
   const params = useParams();
@@ -71,19 +135,41 @@ function ConteudoProntuario() {
   const { recortarAutomatico, modalRecorte } = useRecorteFoto();
   const menuFotoRef = useRef<HTMLDivElement | null>(null);
 
-  const [paciente, setPaciente] = useState<Paciente | null>(null);
-  const [registrosOdonto, setRegistrosOdonto] = useState<OdontogramaRegistro[]>([]);
-  const [examesIdoc, setExamesIdoc] = useState<ExameIdoc[]>([]);
-  // undefined = tabela de anamnese indisponível (migration não rodada); null = não preenchida.
-  const [anamnese, setAnamnese] = useState<Anamnese | null | undefined>(undefined);
-  const [totalPago, setTotalPago] = useState(0);
+  // Prontuário em cache: ao voltar para um paciente já aberto ele aparece na hora e é
+  // conferido em segundo plano; outras telas mudam esses dados, então sempre confere.
+  const {
+    dados: ficha,
+    erro: erroFicha,
+    recarregar,
+    alterar: alterarFicha,
+  } = useConsulta(pacienteId ? chaveFichaPaciente(pacienteId) : null, () => buscarFichaPaciente(pacienteId), {
+    frescoMs: 0,
+  });
+  const paciente = ficha?.paciente ?? null;
+  const registrosOdonto = ficha?.registros ?? SEM_REGISTROS;
+  const examesIdoc = ficha?.exames ?? SEM_EXAMES;
+  const anamnese = ficha?.anamnese;
+  const totalPago = ficha?.totalPago ?? 0;
   const [abaAtiva, setAbaAtiva] = useState<AbaProntuario>('odontograma');
+  // Papel na clínica: enquanto carrega, mostra tudo (quem protege é a RLS do banco).
+  const [papel, setPapel] = useState<Papel | null>(null);
+  useEffect(() => {
+    let ativo = true;
+    meuPapel().then((p) => {
+      if (ativo) setPapel(p);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+  const clinico = papel === null || podeVerClinico(papel);
+  const abasVisiveis = clinico ? ABAS : ABAS.filter((a) => !ABAS_CLINICAS.has(a.id));
+  const abaVisivel: AbaProntuario = clinico || !ABAS_CLINICAS.has(abaAtiva) ? abaAtiva : 'odontograma';
   const [denteFocado, setDenteFocado] = useState<number | null>(null);
   const [registroEditando, setRegistroEditando] = useState<OdontogramaRegistro | null>(null);
   // Procedimento com o submenu Endodontia/Implantodontia aberto.
   const [registroDetalhes, setRegistroDetalhes] = useState<OdontogramaRegistro | null>(null);
   const tipoDetalheAberto = registroDetalhes ? tipoDetalhe(registroDetalhes.procedimento) : null;
-  const [loading, setLoading] = useState(true);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
 
   const [menuFotoAberto, setMenuFotoAberto] = useState(false);
@@ -92,81 +178,24 @@ function ConteudoProntuario() {
 
   const [editandoDados, setEditandoDados] = useState(false);
   const [salvandoDados, setSalvandoDados] = useState(false);
-  const [formDados, setFormDados] = useState<FormDadosPaciente>({
-    nome: '',
-    cpf: '',
-    telefone: '',
-    data_nascimento: '',
-    profissao: '',
-    endereco: '',
-    alergias: '',
-    email: '',
-    convenio_id: '',
-  });
+  const [formDados, setFormDados] = useState<FormDadosPaciente>(() => formDoPaciente(paciente));
 
-  const buscarDados = useCallback(async () => {
-    return Promise.all([
-      supabase.from('pacientes').select('*').eq('id', pacienteId).single(),
-      supabase
-        .from('odontograma_registros')
-        .select('*')
-        .eq('paciente_id', pacienteId)
-        .order('criado_em', { ascending: false }),
-      supabase
-        .from('exames_idoc')
-        .select('*')
-        .eq('paciente_id', pacienteId)
-        .order('data_exame', { ascending: false }),
-      supabase.from('anamneses').select('*').eq('paciente_id', pacienteId).maybeSingle(),
-      supabase.from('paciente_pagamentos').select('valor').eq('paciente_id', pacienteId),
-    ]);
-  }, [pacienteId]);
-
-  const aplicarDados = useCallback(
-    ([resPaciente, resOdonto, resExames, resAnamnese, resPagamentos]: Awaited<
-      ReturnType<typeof buscarDados>
-    >) => {
-      if (resPaciente.data) {
-        setPaciente(resPaciente.data);
-        setErroCarregarFoto(false);
-        setFormDados({
-          nome: resPaciente.data.nome || '',
-          cpf: resPaciente.data.cpf || '',
-          telefone: resPaciente.data.telefone || '',
-          data_nascimento: resPaciente.data.data_nascimento || '',
-          profissao: resPaciente.data.profissao || '',
-          endereco: resPaciente.data.endereco || '',
-          alergias: resPaciente.data.alergias || '',
-          email: resPaciente.data.email || '',
-          convenio_id: resPaciente.data.convenio_id || '',
-        });
-      }
-      if (resOdonto.data) setRegistrosOdonto(resOdonto.data);
-      if (resExames.data) setExamesIdoc(resExames.data);
-      setAnamnese(resAnamnese.error ? undefined : ((resAnamnese.data as Anamnese | null) ?? null));
-      setTotalPago(
-        (resPagamentos.data ?? []).reduce((s, p: { valor: number }) => s + Number(p.valor || 0), 0)
-      );
-      setLoading(false);
-    },
-    []
-  );
-
-  const carregarDados = useCallback(async () => {
-    if (!pacienteId) return;
-    aplicarDados(await buscarDados());
-  }, [pacienteId, buscarDados, aplicarDados]);
+  // Dados novos do servidor (inclusive ao voltar para a aba) atualizam o formulário,
+  // mas nunca por cima do que a pessoa está digitando.
+  const [fichaAplicada, setFichaAplicada] = useState(ficha);
+  if (ficha !== fichaAplicada) {
+    setFichaAplicada(ficha);
+    setErroCarregarFoto(false);
+    if (ficha?.paciente && !editandoDados) setFormDados(formDoPaciente(ficha.paciente));
+  }
 
   useEffect(() => {
-    if (!pacienteId) return;
-    let ativo = true;
-    buscarDados().then((res) => {
-      if (ativo) aplicarDados(res);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [pacienteId, buscarDados, aplicarDados]);
+    if (erroFicha) avisar.erro('Não foi possível atualizar o prontuário: ' + erroFicha);
+  }, [erroFicha]);
+
+  const carregarDados = useCallback(async () => {
+    await recarregar();
+  }, [recarregar]);
 
   useEffect(() => {
     function handleClickFora(event: MouseEvent) {
@@ -199,7 +228,7 @@ function ConteudoProntuario() {
 
     const clinicaId = await clinicaAtualId();
     if (!clinicaId) {
-      alert('Clínica não encontrada. Recarregue a página.');
+      avisar.erro('Clínica não encontrada. Recarregue a página.');
       setEnviandoFoto(false);
       return;
     }
@@ -213,7 +242,7 @@ function ConteudoProntuario() {
       });
 
     if (uploadError) {
-      alert('Erro ao enviar foto: ' + uploadError.message);
+      avisar.erro('Erro ao enviar foto: ' + uploadError.message);
       setEnviandoFoto(false);
       return;
     }
@@ -253,7 +282,7 @@ function ConteudoProntuario() {
       .eq('id', paciente.id);
 
     if (error) {
-      alert('Erro ao remover foto: ' + error.message);
+      avisar.erro('Erro ao remover foto: ' + error.message);
       setEnviandoFoto(false);
       return;
     }
@@ -278,9 +307,22 @@ function ConteudoProntuario() {
     const cpfApenasDigitos = formDados.cpf.replace(/\D/g, '');
 
     // convenio_id só vai no update quando muda (a coluna vem da migration 20261122).
-    const extras: { convenio_id?: string | null } = {};
+    const extras: Record<string, string | null> = {};
     if (formDados.convenio_id !== (paciente.convenio_id ?? '')) {
       extras.convenio_id = formDados.convenio_id || null;
+    }
+    // CEP (migration 20261225): só vai quando muda.
+    const cepNovo = somenteDigitosCep(formDados.cep);
+    if (cepNovo !== (paciente.cep ?? '')) extras.cep = cepNovo.length === 8 ? cepNovo : null;
+    // Número, complemento, bairro, cidade e UF (migration 20261227).
+    Object.assign(
+      extras,
+      colunasEnderecoParaSalvar(formDados, paciente, ['numero', 'complemento', 'bairro', 'cidade', 'uf'] as const)
+    );
+    // RG e responsável (migration 20261224): só vão no update quando mudam, para salvar continuar funcionando antes dela.
+    for (const campo of ['rg', 'responsavel_nome', 'responsavel_rg', 'responsavel_cpf'] as const) {
+      const novo = formDados[campo].trim();
+      if (novo !== (paciente[campo] ?? '')) extras[campo] = novo || null;
     }
 
     const { error } = await supabase
@@ -292,6 +334,7 @@ function ConteudoProntuario() {
         cpf: cpfApenasDigitos || null,
         telefone: formDados.telefone.trim() || null,
         data_nascimento: formDados.data_nascimento || null,
+        sexo: formDados.sexo || null,
         profissao: formDados.profissao.trim() || null,
         endereco: formDados.endereco.trim() || null,
         alergias: formDados.alergias.trim() || null,
@@ -301,7 +344,7 @@ function ConteudoProntuario() {
     setSalvandoDados(false);
 
     if (error) {
-      alert('Erro ao salvar dados cadastrais: ' + error.message);
+      avisar.erro('Erro ao salvar dados cadastrais: ' + error.message);
       return;
     }
 
@@ -318,7 +361,7 @@ function ConteudoProntuario() {
       .eq('id', reg.id);
 
     if (error) {
-      alert('Erro ao atualizar status: ' + error.message);
+      avisar.erro('Erro ao atualizar status: ' + error.message);
       return;
     }
 
@@ -331,14 +374,17 @@ function ConteudoProntuario() {
     const payload = status === 'OBSERVADO' ? { status, valor: 0 } : { status };
     const { error } = await supabase.from('odontograma_registros').update(payload).eq('id', reg.id);
     if (error) {
-      alert('Erro ao atualizar status: ' + error.message);
+      avisar.erro('Erro ao atualizar status: ' + error.message);
       return;
     }
     carregarDados();
   }
 
   async function handleExcluirProcedimento(id: string) {
-    const confirmou = window.confirm('Deseja remover este procedimento do prontuário?');
+    const confirmou = await confirmar(
+      'Deseja remover este procedimento do prontuário? Ele sai do odontograma, mas fica registrado na aba Histórico.',
+      { perigo: true }
+    );
     if (!confirmou) return;
 
     const { error } = await supabase
@@ -347,16 +393,26 @@ function ConteudoProntuario() {
       .eq('id', id);
 
     if (error) {
-      alert('Erro ao excluir procedimento: ' + error.message);
+      avisar.erro('Erro ao excluir procedimento: ' + error.message);
       return;
     }
 
     carregarDados();
   }
 
-  if (loading) {
+  if (!ficha) {
+    if (erroFicha) {
+      return (
+        <div className="p-6 text-xs">
+          <p className="text-red-600 mb-3">Não foi possível carregar o prontuário.</p>
+          <button type="button" onClick={() => void recarregar()} className="text-marca-600 underline">
+            Tentar novamente
+          </button>
+        </div>
+      );
+    }
     return (
-      <div className="p-6 text-xs text-slate-500">Carregando prontuário clínico...</div>
+      <Carregando texto="Carregando prontuário clínico..." className="p-6 text-xs text-slate-500" />
     );
   }
 
@@ -536,8 +592,16 @@ function ConteudoProntuario() {
 
             <div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {/* Clicar no nome abre a ficha cadastral do paciente. */}
                 <h1 className="text-xl baixa:text-base font-bold text-slate-800 leading-tight">
-                  {paciente.nome}
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva('dados')}
+                    title="Abrir os dados cadastrais"
+                    className="text-left hover:text-marca-700 hover:underline underline-offset-2"
+                  >
+                    {paciente.nome}
+                  </button>
                 </h1>
                 {enviandoFoto && (
                   <span className="text-[13px] text-marca-600 animate-pulse">
@@ -545,7 +609,7 @@ function ConteudoProntuario() {
                   </span>
                 )}
                 {/* ALERTAS DO PACIENTE: na mesma linha do nome */}
-                {(alertasClinicos.length > 0 || debito > 0.009 || anamnese === null ||
+                {(alertasClinicos.length > 0 || debito > 0.009 || (clinico && anamnese === null) ||
                   (anamnese && anamneseDesatualizada(anamnese))) && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[13px] baixa:text-[12px] font-semibold">
                     {alertasClinicos.map((a) => (
@@ -554,7 +618,7 @@ function ConteudoProntuario() {
                         <AlertTriangle size={15} /> {a}
                       </button>
                     ))}
-                    {anamnese === null && (
+                    {clinico && anamnese === null && (
                       <button type="button" onClick={() => setAbaAtiva('anamnese')}
                         className="bg-amber-50 border border-amber-300 text-amber-800 px-2 py-0.5 rounded">
                         Anamnese pendente
@@ -589,6 +653,7 @@ function ConteudoProntuario() {
                 setDenteFocado(null);
                 setAbaAtiva('odontograma');
               }}
+              aria-label="Iniciar novo procedimento"
               title="Novo procedimento"
               className="ml-3 w-11 h-11 baixa:w-8 baixa:h-8 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center shadow-xs transition"
             >
@@ -604,10 +669,13 @@ function ConteudoProntuario() {
               </div>
             )}
 
+            {!paciente.arquivado_em && <ProgramarRetorno key={paciente.id} pacienteId={paciente.id} />}
+
             <div className="hidden sm:flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setAbaAtiva('financeiro')}
+                aria-label="Abrir financeiro do paciente"
                 title="Financeiro do paciente"
                 className="w-11 h-11 baixa:w-8 baixa:h-8 rounded-lg bg-orange-500 hover:bg-orange-600 text-white flex items-center justify-center transition"
               >
@@ -616,6 +684,7 @@ function ConteudoProntuario() {
               <button
                 type="button"
                 onClick={() => setAbaAtiva('documentos')}
+                aria-label="Abrir receitas e atestados"
                 title="Receitas e Atestados"
                 className="p-1.5 rounded hover:bg-slate-100 text-slate-500"
               >
@@ -625,34 +694,39 @@ function ConteudoProntuario() {
           </div>
         </div>
 
+        {paciente.arquivado_em && (
+          <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Paciente arquivado em {new Date(paciente.arquivado_em).toLocaleDateString('pt-BR')}
+            {paciente.motivo_arquivamento ? ` (${paciente.motivo_arquivamento})` : ''}. O prontuário
+            continua guardado; para reativar, abra Dados Cadastrais.
+          </div>
+        )}
+
         {/* ABAS HORIZONTAIS */}
-        <div className="flex items-center gap-7 overflow-x-auto text-base baixa:text-sm">
-          {ABAS.map((aba) => (
-            <button
-              key={aba.id}
-              type="button"
-              onClick={() => setAbaAtiva(aba.id)}
-              className={`pb-2 baixa:pb-1 font-semibold border-b-2 transition whitespace-nowrap ${
-                abaAtiva === aba.id
-                  ? 'border-marca-600 text-marca-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {aba.rotulo}
-            </button>
-          ))}
-        </div>
+        <TabList
+          id={`prontuario-${paciente.id}`}
+          rotuloLista="Seções do prontuário"
+          itens={abasVisiveis.map((aba) => ({ id: aba.id, rotulo: aba.rotulo }))}
+          ativa={abaVisivel}
+          onChange={setAbaAtiva}
+          listaClassName="flex items-center gap-7 overflow-x-auto text-base baixa:text-sm"
+          abaClassName="pb-2 baixa:pb-1 font-semibold border-b-2 transition whitespace-nowrap"
+          abaAtivaClassName="border-marca-600 text-marca-600"
+          abaInativaClassName="border-transparent text-slate-500 hover:text-slate-700"
+        />
       </div>
       {/* ÁREA DE CONTEÚDO */}
-      <div
+      <TabPanel
+        id={`prontuario-${paciente.id}-panel`}
+        rotuladoPor={`prontuario-${paciente.id}-tab-${abaVisivel}`}
         className={`flex-1 min-h-0 overflow-y-auto ${
-          abaAtiva === 'odontograma' ? 'lg:overflow-hidden' : ''
+          abaVisivel === 'odontograma' ? 'lg:overflow-hidden' : ''
         }`}
       >
-        {abaAtiva === 'odontograma' && (
+        {abaVisivel === 'odontograma' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 lg:h-full">
             {/* COLUNA ESQUERDA: ODONTOGRAMA FIXO + ÁREA INFERIOR ROLÁVEL */}
-            <div className="lg:col-span-7 border-b lg:border-b-0 lg:border-r border-slate-200 p-3 baixa:py-1 lg:h-full lg:overflow-hidden flex flex-col bg-white">
+            <div className="lg:col-span-6 border-b lg:border-b-0 lg:border-r border-slate-200 p-3 baixa:py-1 lg:h-full lg:overflow-hidden flex flex-col bg-white">
               <OdontogramaSVG
                 pacienteId={paciente.id}
                 dataNascimento={paciente.data_nascimento}
@@ -679,7 +753,7 @@ function ConteudoProntuario() {
             />
           </div>
         )}
-        {abaAtiva === 'anamnese' && (
+        {abaVisivel === 'anamnese' && (
           <div className="p-4 max-w-4xl mx-auto">
             <AbaAnamnese
               pacienteId={paciente.id}
@@ -690,19 +764,19 @@ function ConteudoProntuario() {
           </div>
         )}
 
-        {abaAtiva === 'orcamentos' && (
+        {abaVisivel === 'orcamentos' && (
           <div className="p-4 max-w-5xl mx-auto">
             <AbaOrcamentos paciente={paciente} registros={registrosOdonto} />
           </div>
         )}
 
-        {abaAtiva === 'autorizacoes' && (
+        {abaVisivel === 'autorizacoes' && (
           <div className="p-4 max-w-5xl mx-auto">
             <AbaAutorizacoes paciente={paciente} />
           </div>
         )}
 
-        {abaAtiva === 'financeiro' && (
+        {abaVisivel === 'financeiro' && (
           <div className="p-4 max-w-6xl mx-auto">
             <FinanceiroPaciente
               pacienteId={paciente.id}
@@ -712,7 +786,7 @@ function ConteudoProntuario() {
           </div>
         )}
 
-        {abaAtiva === 'exames' && (
+        {abaVisivel === 'exames' && (
           <div className="p-4 max-w-6xl mx-auto">
             <VisualizadorIdoc
               pacienteId={paciente.id}
@@ -727,13 +801,15 @@ function ConteudoProntuario() {
           </div>
         )}
 
-        {abaAtiva === 'documentos' && (
+        {abaVisivel === 'documentos' && (
           <div className="p-4 max-w-5xl mx-auto">
             <GeradorDocumentos paciente={paciente} />
+            <h2 className="mt-10 mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">Contrato e termo de consentimento</h2>
+            <ContratoTcle paciente={paciente} />
           </div>
         )}
 
-        {abaAtiva === 'dados' && (
+        {abaVisivel === 'dados' && (
           <div className="p-4 max-w-5xl mx-auto">
             <AbaDadosCadastrais
               paciente={paciente}
@@ -744,12 +820,22 @@ function ConteudoProntuario() {
               onEditar={setEditandoDados}
               onSalvar={handleSalvarDadosCadastrais}
               onFotoAtualizada={(novaUrl) =>
-                setPaciente((prev) => (prev ? { ...prev, foto_url: novaUrl } : null))
+                alterarFicha((f) =>
+                  f && f.paciente ? { ...f, paciente: { ...f.paciente, foto_url: novaUrl } } : f!
+                )
               }
+              onArquivamentoAlterado={carregarDados}
             />
           </div>
         )}
-      </div>
+
+        {abaVisivel === 'historico' && (
+          <div className="p-4 max-w-5xl mx-auto">
+            <AbaHistorico pacienteId={paciente.id} />
+            {papel === 'admin' && <AcessosProntuario pacienteId={paciente.id} />}
+          </div>
+        )}
+      </TabPanel>
       {registroEditando && (
         <ModalEditarProcedimento
           registro={registroEditando}
@@ -794,7 +880,7 @@ function ConteudoProntuario() {
 
 export default function ProntuarioPacientePage() {
   return (
-    <Suspense fallback={<div className="p-6 text-xs text-slate-500">Carregando prontuário...</div>}>
+    <Suspense fallback={<Carregando texto="Carregando prontuário..." className="p-6 text-xs text-slate-500" />}>
       <ConteudoProntuario />
     </Suspense>
   );

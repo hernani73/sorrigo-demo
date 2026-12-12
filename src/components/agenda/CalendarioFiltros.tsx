@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import {
   DIAS_SEMANA_CURTO,
   MESES_PT,
-  UNIDADES_INICIAIS,
   formatarDataISO,
 } from '@/lib/agenda';
 
@@ -20,6 +19,7 @@ interface CalendarioFiltrosProps {
   prestadores: { nome: string; cor: string }[];
   prestadoresSelecionados: string[];
   setPrestadoresSelecionados: Dispatch<SetStateAction<string[]>>;
+  unidades: string[];
   unidadesSelecionadas: string[];
   setUnidadesSelecionadas: Dispatch<SetStateAction<string[]>>;
 }
@@ -58,6 +58,7 @@ export function CalendarioFiltros({
   prestadores,
   prestadoresSelecionados,
   setPrestadoresSelecionados,
+  unidades,
   unidadesSelecionadas,
   setUnidadesSelecionadas,
 }: CalendarioFiltrosProps) {
@@ -207,7 +208,10 @@ export function CalendarioFiltros({
       <div className="space-y-2 border-t border-slate-200 pt-3">
         <div className="text-[13px] font-semibold text-slate-500 uppercase tracking-wider">Unidades</div>
         <div className="space-y-1.5">
-          {UNIDADES_INICIAIS.map((unidade) => {
+          {unidades.length === 0 && (
+            <p className="text-xs text-slate-400">Nenhuma unidade cadastrada (Cadastros → Unidades).</p>
+          )}
+          {unidades.map((unidade) => {
             const marcada = unidadesSelecionadas.includes(unidade);
             return (
               <label
@@ -228,7 +232,7 @@ export function CalendarioFiltros({
         <div className="flex items-center gap-2 text-[13px] font-semibold text-marca-700 pt-0.5">
           <button
             type="button"
-            onClick={() => setUnidadesSelecionadas(UNIDADES_INICIAIS)}
+            onClick={() => setUnidadesSelecionadas(unidades)}
             className="hover:underline"
           >
             Selecionar todos

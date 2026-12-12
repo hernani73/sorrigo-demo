@@ -24,8 +24,19 @@ export interface Paciente {
   cpf: string;
   telefone: string;
   endereco?: string;
+  numero?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
+  rg?: string | null;
+  cep?: string | null;
+  responsavel_nome?: string | null;
+  responsavel_rg?: string | null;
+  responsavel_cpf?: string | null;
   profissao?: string;
   data_nascimento: string;
+  sexo?: 'Feminino' | 'Masculino' | null;
   alergias?: string;
   foto_url?: string;
   email?: string | null;
@@ -33,6 +44,13 @@ export interface Paciente {
   convenio_id?: string | null;
   criado_em?: string;
   denticao_overrides?: Record<string, 'PERMANENTE' | 'DECIDUA'>;
+  /** Preenchido quando o paciente foi arquivado (o prontuário continua guardado). */
+  arquivado_em?: string | null;
+  arquivado_por?: string | null;
+  motivo_arquivamento?: string | null;
+  /** Ciência do Aviso de Privacidade (LGPD): quando e qual versão. */
+  aviso_privacidade_em?: string | null;
+  aviso_privacidade_versao?: string | null;
 }
 
 export interface Agendamento {

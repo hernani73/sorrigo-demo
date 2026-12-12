@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { Carregando } from '@/components/ui/Carregando';
 
 // Tela do desenvolvedor. A permissão é conferida no servidor (rotas de API):
 // quem não for o desenvolvedor só vê a recusa, sem nenhum dado.
@@ -87,7 +88,7 @@ export default function PaginaBackup() {
         </p>
 
         {erro && <p role="alert" className="text-sm text-red-600">{erro}</p>}
-        {!clinicas && !erro && <p className="text-sm text-slate-500">Carregando...</p>}
+        {!clinicas && !erro && <Carregando texto="Carregando..." className="text-sm text-slate-500" />}
 
         {senhas.length > 0 && (
           <section className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">

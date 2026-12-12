@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { aoTrocarDeUsuario, supabase } from '@/lib/supabase';
 
 export type Plano = 'essencial' | 'consultorio' | 'sistema_site';
 
@@ -29,10 +29,18 @@ export function planoLibera(plano: Plano | null | undefined, recurso: Recurso): 
 // Plano da clínica do usuário logado. Cacheado por sessão, mesmo padrão de clinicaAtualId.
 let cache: Plano | null = null;
 let pendente: Promise<Plano | null> | null = null;
+let geracao = 0; // ver clinica.ts
+
+aoTrocarDeUsuario(() => {
+  cache = null;
+  pendente = null;
+  geracao++;
+});
 
 export async function planoAtual(): Promise<Plano | null> {
   if (cache) return cache;
   if (pendente) return pendente;
+  const minha = geracao;
   pendente = (async () => {
     const { data, error } = await supabase
       .from('clinicas')
@@ -40,15 +48,11 @@ export async function planoAtual(): Promise<Plano | null> {
       .order('criado_em')
       .limit(1)
       .maybeSingle();
+    if (minha !== geracao) return null;
     pendente = null;
     if (error || !data) return null;
     cache = data.plano as Plano;
     return cache;
   })();
   return pendente;
-}
-
-export function limparPlanoCache(): void {
-  cache = null;
-  pendente = null;
 }

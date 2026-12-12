@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { linkWhatsApp } from '@/lib/crm';
 import { CARENCIA_DIAS, DIAS_AVISO_EMAIL, MAX_PARCELAS, MAX_SEGUNDAS_VIAS, hojeSaoPaulo, parcelar, type Boleto, type Pagador, type StatusBoleto } from '@/lib/boletos';
+import { dataBR, moeda } from '@/lib/formatar';
+import { confirmar } from '@/lib/avisos';
 
 const CAMPOS: { campo: keyof Pagador; rotulo: string; largura: string }[] = [
   { campo: 'nome', rotulo: 'Nome completo do pagador', largura: 'sm:col-span-3' },
@@ -27,8 +29,6 @@ const STATUS: Record<StatusBoleto, { rotulo: string; cor: string }> = {
   cancelado: { rotulo: 'Cancelado', cor: 'bg-red-50 text-red-700' },
 };
 
-const dataBR = (iso: string) => iso.split('-').reverse().join('/');
-const reais = (v: number) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const CLASSE_CAMPO = 'w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-marca-500';
 
 async function chamar(url: string, corpo?: unknown) {
@@ -85,7 +85,7 @@ export function BoletosPaciente({ pacienteId, aoPagar }: { pacienteId: string; a
   function whatsapp(b: Boleto) {
     const mensagem = [
       `Olá ${contato.nome.split(' ')[0]}, segue o seu boleto${b.segunda_via > 0 ? ' (2ª via com multa e juros)' : ''}.`,
-      `Parcela ${b.parcela}/${b.total_parcelas}: ${reais(b.valor)}, vencimento ${dataBR(b.vencimento)}.`,
+      `Parcela ${b.parcela}/${b.total_parcelas}: ${moeda(b.valor)}, vencimento ${dataBR(b.vencimento)}.`,
       `Boleto: ${b.link}`,
       b.linha_digitavel ? `Código de barras: ${b.linha_digitavel}` : '',
     ];
@@ -114,7 +114,7 @@ export function BoletosPaciente({ pacienteId, aoPagar }: { pacienteId: string; a
   }
 
   async function acao(id: string, nome: 'emitir' | 'conferir' | 'cancelar') {
-    if (nome === 'cancelar' && !window.confirm('Cancelar este boleto?')) return;
+    if (nome === 'cancelar' && !await confirmar('Cancelar este boleto?', { perigo: true })) return;
     setOcupado(true);
     setAviso('');
     const r = await chamar(`/api/boletos/${id}`, { acao: nome });
@@ -181,7 +181,7 @@ export function BoletosPaciente({ pacienteId, aoPagar }: { pacienteId: string; a
           {previa.length > 1 && (
             <p className="text-xs text-slate-600">
               {previa.length} boletos, de {dataBR(previa[0].vencimento)} a {dataBR(previa[previa.length - 1].vencimento)}, a partir de{' '}
-              {reais(previa[previa.length - 1].valor)}. Cada um é emitido automaticamente até 29 dias antes do vencimento.
+              {moeda(previa[previa.length - 1].valor)}. Cada um é emitido automaticamente até 29 dias antes do vencimento.
             </p>
           )}
 
@@ -206,7 +206,7 @@ export function BoletosPaciente({ pacienteId, aoPagar }: { pacienteId: string; a
               <span className="font-bold text-slate-800">{b.parcela}/{b.total_parcelas}</span>
               {b.segunda_via > 0 && <span className="px-2 py-0.5 rounded font-semibold bg-orange-100 text-orange-800">2ª via</span>}
               <span>vence {dataBR(b.vencimento)}</span>
-              <span className="font-bold">{reais(b.valor)}</span>
+              <span className="font-bold">{moeda(b.valor)}</span>
               <span className={`px-2 py-0.5 rounded font-semibold ${STATUS[b.status].cor}`}>{STATUS[b.status].rotulo}</span>
               {b.email_enviado_em && (
                 <span className="text-slate-500">e-mail enviado em {new Date(b.email_enviado_em).toLocaleDateString('pt-BR')}</span>

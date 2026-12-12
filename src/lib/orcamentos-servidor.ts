@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { hojeSaoPaulo } from '@/lib/formatar';
 
 // Leitura de um orçamento para a página pública (/orcamento/<token>) e o e-mail.
 
@@ -22,13 +23,15 @@ export interface OrcamentoPublico {
   aprovado_em: string | null;
   aprovado_pelo_paciente: boolean;
   token: string;
+  assinatura_paciente: string | null;
+  assinado_em: string | null;
   paciente: { nome: string; email: string | null; cpf: string | null } | null;
   profissional: { nome: string; nome_completo: string | null; cro: string | null } | null;
   convenio: { nome: string } | null;
 }
 
 const CAMPOS = `id, clinica_id, numero, status, tipo, itens, subtotal, desconto, total, entrada, parcelas,
-  forma_pagamento, validade, observacoes, criado_em, aprovado_em, aprovado_pelo_paciente, token,
+  forma_pagamento, validade, observacoes, criado_em, aprovado_em, aprovado_pelo_paciente, token, assinatura_paciente, assinado_em,
   paciente:pacientes ( nome, email, cpf ),
   profissional:profissionais ( nome, nome_completo, cro ),
   convenio:convenios ( nome )`;
@@ -58,10 +61,6 @@ export async function lerOrcamento(
     profissional: umSo(d.profissional as OrcamentoPublico['profissional']),
     convenio: umSo(d.convenio as OrcamentoPublico['convenio']),
   };
-}
-
-export function hojeSaoPaulo(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 }
 
 /** O paciente pode aprovar pelo link enquanto não aprovado/recusado e dentro da validade. */

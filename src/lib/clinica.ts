@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { aoTrocarDeUsuario, supabase } from '@/lib/supabase';
 
 // Id da clínica do usuário logado. A RLS (Fase 2) devolve só a(s) clínica(s) de que
 // ele é membro, então pegamos a primeira. Cacheado por sessão (uma consulta só).
@@ -6,10 +6,19 @@ import { supabase } from '@/lib/supabase';
 
 let cache: string | null = null;
 let pendente: Promise<string | null> | null = null;
+// Sobe a cada troca de usuário: uma consulta que estava em andamento não grava o resultado antigo.
+let geracao = 0;
+
+aoTrocarDeUsuario(() => {
+  cache = null;
+  pendente = null;
+  geracao++;
+});
 
 export async function clinicaAtualId(): Promise<string | null> {
   if (cache) return cache;
   if (pendente) return pendente;
+  const minha = geracao;
   pendente = (async () => {
     const { data, error } = await supabase
       .from('clinicas')
@@ -17,6 +26,7 @@ export async function clinicaAtualId(): Promise<string | null> {
       .order('criado_em')
       .limit(1)
       .maybeSingle();
+    if (minha !== geracao) return null; // o usuário trocou no meio da consulta
     pendente = null;
     if (error || !data) {
       console.error('clínica atual não encontrada', error);
@@ -26,12 +36,6 @@ export async function clinicaAtualId(): Promise<string | null> {
     return cache;
   })();
   return pendente;
-}
-
-// Chamar ao trocar de usuário (logout/login) para não reaproveitar a clínica errada.
-export function limparClinicaCache(): void {
-  cache = null;
-  pendente = null;
 }
 
 export type EstadoAcesso = 'liberado' | 'bloqueado' | 'nao_membro';

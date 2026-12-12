@@ -31,6 +31,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
+import { Carregando } from '@/components/ui/Carregando';
 
 interface AbaOrcamentosProps {
   paciente: Paciente;
@@ -94,18 +97,18 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
     if (status === 'APROVADO') alteracoes.aprovado_em = new Date().toISOString();
     if (status === 'ENVIADO' && !o.enviado_em) alteracoes.enviado_em = new Date().toISOString();
     const { error } = await supabase.from('orcamentos').update(alteracoes).eq('id', o.id);
-    if (error) alert('Erro ao atualizar orçamento: ' + error.message);
+    if (error) avisar.erro('Erro ao atualizar orçamento: ' + error.message);
     recarregar();
   }
 
   async function enviarWhatsApp(o: Orcamento) {
     const tel = paciente.telefone ? formatarTelefoneWhatsApp(paciente.telefone) : '';
     if (!tel) {
-      alert('Paciente sem telefone cadastrado.');
+      avisar.info('Paciente sem telefone cadastrado.');
       return;
     }
     if (!clinica) {
-      alert('Ainda carregando os dados da clínica. Tente de novo.');
+      avisar.info('Ainda carregando os dados da clínica. Tente de novo.');
       return;
     }
     const primeiroNome = paciente.nome.split(' ')[0];
@@ -123,7 +126,7 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
 
   async function enviarEmail(o: Orcamento) {
     if (!paciente.email) {
-      alert('Paciente sem e-mail cadastrado.');
+      avisar.info('Paciente sem e-mail cadastrado.');
       return;
     }
     const token = await tokenSessao();
@@ -135,17 +138,17 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
     });
     const corpo = await r.json().catch(() => ({}));
     if (!r.ok) {
-      alert('Não foi possível enviar: ' + (corpo.erro || r.statusText));
+      avisar.erro('Não foi possível enviar: ' + (corpo.erro || r.statusText));
       return;
     }
-    alert(`Orçamento enviado para ${paciente.email}.`);
+    avisar.sucesso(`Orçamento enviado para ${paciente.email}.`);
     recarregar();
   }
 
   async function excluir(o: Orcamento) {
-    if (!confirm(`Excluir o orçamento nº ${o.numero}? O link enviado ao paciente deixará de funcionar.`)) return;
+    if (!await confirmar(`Excluir o orçamento nº ${o.numero}? O link enviado ao paciente deixará de funcionar.`, { perigo: true })) return;
     const { error } = await supabase.from('orcamentos').delete().eq('id', o.id);
-    if (error) alert('Erro ao excluir: ' + error.message);
+    if (error) avisar.erro('Erro ao excluir: ' + error.message);
     recarregar();
   }
 
@@ -178,7 +181,7 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
 
       <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
         {carregando ? (
-          <div className="p-6 text-center text-xs text-slate-400">Carregando...</div>
+          <Carregando texto="Carregando..." className="p-6 text-center text-xs text-slate-400" />
         ) : orcamentos.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-400">Nenhum orçamento para este paciente.</div>
         ) : (
@@ -344,11 +347,11 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
       valor: Number(Number(i.valor || 0).toFixed(2)),
     }));
     if (selecionados.length === 0) {
-      alert('Inclua ao menos um item no orçamento.');
+      avisar.info('Inclua ao menos um item no orçamento.');
       return;
     }
     if (tipo === 'CONVENIO' && !convenioId) {
-      alert('Escolha o convênio.');
+      avisar.info('Escolha o convênio.');
       return;
     }
     setSalvando(true);
@@ -372,7 +375,7 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
       : await supabase.from('orcamentos').insert(payload);
     setSalvando(false);
     if (error) {
-      alert('Erro ao salvar orçamento: ' + error.message);
+      avisar.erro('Erro ao salvar orçamento: ' + error.message);
       return;
     }
     onSalvo();
@@ -382,7 +385,7 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
   const labelCls = 'block text-xs font-bold text-slate-700 mb-1';
 
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <Modal onFechar={onFechar} rotulo="Orçamento" className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <form onSubmit={salvar} className="bg-white w-full sm:max-w-3xl rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[94vh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-3.5 border-b">
           <h2 className="font-bold text-slate-800 text-sm">
@@ -424,16 +427,16 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
 
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <div>
-              <label className={labelCls}>Tipo</label>
-              <select className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value as Orcamento['tipo'])}>
+              <label htmlFor="abaorcamentos-tipo" className={labelCls}>Tipo</label>
+              <select id="abaorcamentos-tipo" className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value as Orcamento['tipo'])}>
                 <option value="PARTICULAR">Particular</option>
                 <option value="CONVENIO">Convênio</option>
               </select>
             </div>
             {tipo === 'CONVENIO' && (
               <div>
-                <label className={labelCls}>Convênio</label>
-                <select className={inputCls} value={convenioId} onChange={(e) => escolherConvenio(e.target.value)}>
+                <label htmlFor="abaorcamentos-convenio" className={labelCls}>Convênio</label>
+                <select id="abaorcamentos-convenio" className={inputCls} value={convenioId} onChange={(e) => escolherConvenio(e.target.value)}>
                   <option value="">Escolha...</option>
                   {convenios.filter((c) => c.ativo || c.id === convenioId).map((c) => (
                     <option key={c.id} value={c.id}>{c.nome}</option>
@@ -442,8 +445,8 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
               </div>
             )}
             <div>
-              <label className={labelCls}>Profissional</label>
-              <select className={inputCls} value={profissionalEscolhido} onChange={(e) => setProfissionalId(e.target.value)}>
+              <label htmlFor="abaorcamentos-profissional" className={labelCls}>Profissional</label>
+              <select id="abaorcamentos-profissional" className={inputCls} value={profissionalEscolhido} onChange={(e) => setProfissionalId(e.target.value)}>
                 <option value="">—</option>
                 {profissionais.filter((p) => p.ativo || p.id === profissionalEscolhido).map((p) => (
                   <option key={p.id} value={p.id}>{p.nome}</option>
@@ -451,11 +454,11 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
               </select>
             </div>
             <div>
-              <label className={labelCls}>Desconto</label>
+              <label htmlFor="orcamento-desconto" className={labelCls}>Desconto</label>
               <div className="flex">
-                <input className="w-full border border-slate-300 rounded-l-lg px-3 py-2 text-sm" type="number" step="0.01" min="0"
+                <input id="orcamento-desconto" className="w-full border border-slate-300 rounded-l-lg px-3 py-2 text-sm" type="number" step="0.01" min="0"
                   value={descontoEntrada} onChange={(e) => setDescontoEntrada(e.target.value)} />
-                <select className="border border-l-0 border-slate-300 rounded-r-lg px-2 text-sm bg-slate-50" value={descontoModo}
+                <select id="orcamento-desconto-modo" aria-label="Tipo de desconto" className="border border-l-0 border-slate-300 rounded-r-lg px-2 text-sm bg-slate-50" value={descontoModo}
                   onChange={(e) => setDescontoModo(e.target.value as 'PCT' | 'VALOR')}>
                   <option value="PCT">%</option>
                   <option value="VALOR">R$</option>
@@ -463,30 +466,30 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
               </div>
             </div>
             <div>
-              <label className={labelCls}>Forma de pagamento</label>
-              <select className={inputCls} value={forma} onChange={(e) => setForma(e.target.value)}>
+              <label htmlFor="abaorcamentos-forma-de-pagamento" className={labelCls}>Forma de pagamento</label>
+              <select id="abaorcamentos-forma-de-pagamento" className={inputCls} value={forma} onChange={(e) => setForma(e.target.value)}>
                 {FORMAS.map((f) => <option key={f}>{f}</option>)}
               </select>
             </div>
             <div>
-              <label className={labelCls}>Entrada (R$)</label>
-              <input className={inputCls} type="number" step="0.01" min="0" value={entrada} onChange={(e) => setEntrada(e.target.value)} />
+              <label htmlFor="abaorcamentos-entrada-r" className={labelCls}>Entrada (R$)</label>
+              <input id="abaorcamentos-entrada-r" className={inputCls} type="number" step="0.01" min="0" value={entrada} onChange={(e) => setEntrada(e.target.value)} />
             </div>
             <div>
-              <label className={labelCls}>Parcelas</label>
-              <select className={inputCls} value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
+              <label htmlFor="abaorcamentos-parcelas" className={labelCls}>Parcelas</label>
+              <select id="abaorcamentos-parcelas" className={inputCls} value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
                 {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}x</option>)}
               </select>
             </div>
             <div>
-              <label className={labelCls}>Validade</label>
-              <input className={inputCls} type="date" value={validade} onChange={(e) => setValidade(e.target.value)} />
+              <label htmlFor="abaorcamentos-validade" className={labelCls}>Validade</label>
+              <input id="abaorcamentos-validade" className={inputCls} type="date" value={validade} onChange={(e) => setValidade(e.target.value)} />
             </div>
           </div>
 
           <div>
-            <label className={labelCls}>Observações (aparecem para o paciente)</label>
-            <textarea rows={2} className={inputCls} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />
+            <label htmlFor="abaorcamentos-observacoes-aparecem-para-o-paciente" className={labelCls}>Observações (aparecem para o paciente)</label>
+            <textarea id="abaorcamentos-observacoes-aparecem-para-o-paciente" rows={2} className={inputCls} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />
           </div>
         </div>
 
@@ -504,6 +507,6 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

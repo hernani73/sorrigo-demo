@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { aoTrocarDeUsuario, supabase } from '@/lib/supabase';
 
 // Os buckets de fotos e exames são privados: o endereço gravado no banco
 // (".../storage/v1/object/public/<bucket>/<caminho>") não abre mais sozinho.
@@ -24,6 +24,26 @@ export function arquivoDoStorage(url: string | null | undefined): Arquivo | null
 
 const cache = new Map<string, { url: string; expiraEm: number }>();
 const pendentes = new Map<string, Promise<string | null>>();
+const MAX_LINKS_EM_CACHE = 1000;
+
+aoTrocarDeUsuario(() => {
+  cache.clear();
+  pendentes.clear();
+});
+
+// Sem limite o cache só crescia (um link por foto/exame já visto na sessão).
+function guardarLink(chave: string, url: string) {
+  if (cache.size >= MAX_LINKS_EM_CACHE) {
+    const agora = Date.now();
+    for (const [k, v] of cache) if (v.expiraEm <= agora) cache.delete(k);
+    // Ainda cheio: descarta os mais antigos (o Map guarda na ordem de inserção).
+    for (const k of cache.keys()) {
+      if (cache.size < MAX_LINKS_EM_CACHE) break;
+      cache.delete(k);
+    }
+  }
+  cache.set(chave, { url, expiraEm: Date.now() + VALIDADE_SEGUNDOS * 1000 });
+}
 
 // Junta os pedidos feitos no mesmo instante (ex.: lista de 262 pacientes)
 // em uma chamada por bucket.
@@ -75,7 +95,7 @@ export async function urlAssinada(url: string | null | undefined): Promise<strin
 
   const promessa = pedirAssinatura(arquivo.bucket, arquivo.caminho).then((assinada) => {
     pendentes.delete(chave);
-    if (assinada) cache.set(chave, { url: assinada, expiraEm: Date.now() + VALIDADE_SEGUNDOS * 1000 });
+    if (assinada) guardarLink(chave, assinada);
     return assinada;
   });
   pendentes.set(chave, promessa);

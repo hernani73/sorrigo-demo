@@ -2,10 +2,13 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { estadoAcesso } from '@/lib/clinica';
 import { DEMO_EMAIL, DEMO_SENHA, MODO_DEMO } from '@/lib/demo';
+import { estadoDoisFatores, ROTA_VERIFICACAO } from '@/lib/doisFatores';
+import { marcarAtividade } from '@/lib/inatividade';
 import { Lock, Mail, LogIn, Eye, EyeOff, CalendarHeart, Smile, ShieldCheck } from 'lucide-react';
 
 const MSG_NEGADO =
@@ -29,8 +32,20 @@ export default function LoginPage() {
   const [mensagem, setMensagem] = useState<{ tipo: 'erro' | 'sucesso'; texto: string } | null>(null);
 
   // Vindo do protetor de acesso: a pessoa logou, mas não é da equipe.
-  const acessoNegado = useSearchParams().get('acesso') === 'negado';
-  const aviso = mensagem ?? (acessoNegado ? { tipo: 'erro' as const, texto: MSG_NEGADO } : null);
+  const parametros = useSearchParams();
+  const acessoNegado = parametros.get('acesso') === 'negado';
+  // Vindo da saída automática (horas sem uso).
+  const porInatividade = parametros.get('motivo') === 'inatividade';
+  const senhaAtualizada = parametros.get('senha') === 'atualizada';
+  const aviso =
+    mensagem ??
+    (acessoNegado
+      ? { tipo: 'erro' as const, texto: MSG_NEGADO }
+      : porInatividade
+        ? { tipo: 'sucesso' as const, texto: 'Sua sessão foi encerrada depois de horas sem uso. Entre de novo para continuar.' }
+        : senhaAtualizada
+          ? { tipo: 'sucesso' as const, texto: 'Senha atualizada. Entre com sua nova senha.' }
+          : null);
 
   // Novas contas da equipe são criadas pelo administrador no Supabase
   // (Authentication → Users) e recebem o papel em public.user_roles.
@@ -58,10 +73,16 @@ export default function LoginPage() {
       return;
     }
 
+    marcarAtividade();
     setLoading(false);
     if (estado === 'bloqueado') {
       // Equipe de clínica com trial vencido / assinatura suspensa.
       router.push('/assinatura');
+      return;
+    }
+    // Segundo fator: código do aplicativo autenticador (ou o cadastro dele, na primeira vez).
+    if ((await estadoDoisFatores()) !== 'ok') {
+      router.push(ROTA_VERIFICACAO);
       return;
     }
     router.push('/agenda');
@@ -194,6 +215,12 @@ export default function LoginPage() {
               </div>
             </div>
 
+            <div className="-mt-2 text-right">
+              <Link href="/recuperar-senha" className="text-sm font-semibold text-marca-600 hover:underline">
+                Esqueci a senha
+              </Link>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
@@ -211,6 +238,16 @@ export default function LoginPage() {
                 </a>
               </p>
             )}
+
+            <p className="text-center text-xs text-stone-400">
+              <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:text-marca-600 hover:underline">
+                Termos de Uso
+              </a>
+              {' · '}
+              <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="hover:text-marca-600 hover:underline">
+                Privacidade (LGPD)
+              </a>
+            </p>
           </form>
         </main>
       </div>

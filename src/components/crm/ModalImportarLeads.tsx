@@ -13,6 +13,7 @@ import {
   hojeISO,
   lerCsvLeads,
 } from '@/lib/crm';
+import { Modal } from '@/components/ui/Modal';
 
 type Fonte = 'ORCAMENTOS' | 'RETORNO' | 'SITE' | 'PLANILHA';
 
@@ -327,7 +328,7 @@ export function ModalImportarLeads({ etapas, negociacoes, onFechar, onImportado 
   const todosMarcados = candidatos !== null && candidatos.length > 0 && marcados.size === candidatos.length;
 
   return (
-    <div onClick={onFechar} className="fixed inset-0 bg-black/40 flex items-center justify-center p-2 sm:p-4 z-50">
+    <Modal onFechar={onFechar} rotulo="Importar leads" onClick={onFechar} className="fixed inset-0 bg-black/40 flex items-center justify-center p-2 sm:p-4 z-50">
       <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-3xl max-h-[92vh] flex flex-col text-xs">
         <div className="bg-marca-600 text-white px-4 py-2.5 flex items-center justify-between rounded-t-xl">
           <span className="font-bold text-sm flex items-center gap-1.5"><Download size={19} /> Importar leads</span>
@@ -428,6 +429,6 @@ export function ModalImportarLeads({ etapas, negociacoes, onFechar, onImportado 
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

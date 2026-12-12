@@ -4,12 +4,17 @@ import { useEffect, useState, Suspense } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { estadoAcesso } from '@/lib/clinica';
+import { estadoDoisFatores, ROTA_VERIFICACAO } from '@/lib/doisFatores';
+import { SaidaPorInatividade } from './SaidaPorInatividade';
+import { precisaTrocarSenha, ROTA_NOVA_SENHA } from '@/lib/primeiroAcesso';
 import { ehRotaPublica } from '@/lib/publico';
+import { Carregando } from '@/components/ui/Carregando';
 
 // Rotas que aparecem sem o gate normal do gerenciador:
-// login, cadastro de clínica nova e a tela de assinatura (para quem está bloqueado).
-// /desenvolvedor/backup também: quem confere a permissão é a API (não depende de clínica).
-const ROTAS_ABERTAS = ['/login', '/cadastro', '/assinatura', '/desenvolvedor/backup'];
+// login, cadastro de clínica nova, a tela de assinatura (para quem está bloqueado) e a
+// do segundo fator (/verificacao), que faz a própria checagem.
+// /desenvolvedor (painel) e /desenvolvedor/backup também: quem confere a permissão é a API (não depende de clínica).
+const ROTAS_ABERTAS = ['/login', '/cadastro', '/assinatura', ROTA_VERIFICACAO, ROTA_NOVA_SENHA, '/desenvolvedor', '/desenvolvedor/backup'];
 
 function GuardiaoSessao({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -44,6 +49,20 @@ function GuardiaoSessao({ children }: { children: React.ReactNode }) {
       setVerificando(false);
 
       if (estado === 'liberado') {
+        // Segundo fator: sem o código do aplicativo, o banco não devolve dados.
+        const doisFatores = await estadoDoisFatores();
+        if (!ativo) return;
+        if (doisFatores !== 'ok') {
+          setAutenticado(false);
+          if (pathname !== ROTA_VERIFICACAO) router.replace(ROTA_VERIFICACAO);
+          return;
+        }
+        // Senha provisória (cadastrado pelo admin na aba Equipe): troca antes de usar.
+        if (precisaTrocarSenha(data.session.user)) {
+          setAutenticado(false);
+          if (pathname !== ROTA_NOVA_SENHA) router.replace(ROTA_NOVA_SENHA);
+          return;
+        }
         setAutenticado(true);
         if (isPaginaLogin) router.replace('/agenda');
         return;
@@ -85,6 +104,7 @@ function GuardiaoSessao({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={verificando || !autenticado ? 'opacity-0 pointer-events-none' : ''}>
+      {autenticado && <SaidaPorInatividade />}
       {children}
     </div>
   );
@@ -92,7 +112,7 @@ function GuardiaoSessao({ children }: { children: React.ReactNode }) {
 
 export function ProtetorAcesso({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Carregando...</div>}>
+    <Suspense fallback={<Carregando texto="Carregando..." className="p-8 text-sm text-slate-500" />}>
       <GuardiaoSessao>{children}</GuardiaoSessao>
     </Suspense>
   );

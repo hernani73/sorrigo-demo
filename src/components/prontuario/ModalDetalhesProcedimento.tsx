@@ -29,6 +29,8 @@ import {
   implanteInicial,
   semColunaDetalhes,
 } from '@/lib/detalhesClinicos';
+import { confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
 
 const AVISO_MIGRATION = `Os dados técnicos ainda não podem ser gravados: rode a migration ${MIGRATION_DETALHES} no SQL Editor do Supabase e recarregue a página.`;
 
@@ -114,7 +116,7 @@ function Moldura({
   children: ReactNode;
 }) {
   return (
-    <div
+    <Modal onFechar={onFechar} rotulo="Detalhes do procedimento"
       onClick={onFechar}
       className="fixed inset-0 bg-black/40 flex items-center justify-center p-2 sm:p-4 z-50"
     >
@@ -148,7 +150,7 @@ function Moldura({
           {rodape}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -283,9 +285,9 @@ function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
     dados.canais.length === padraoDoDente.length &&
     dados.canais.every((c, i) => c.nome === padraoDoDente[i]);
 
-  function usarPadraoDoDente() {
+  async function usarPadraoDoDente() {
     const preenchidos = dados.canais.some((c) => c.ref || c.cad || c.crt || c.l_ini || c.l_fin || c.pat || c.obs);
-    if (preenchidos && !window.confirm('Trocar os canais da tabela pelos do padrão do dente? As medidas digitadas serão perdidas.')) {
+    if (preenchidos && !await confirmar('Trocar os canais da tabela pelos do padrão do dente? As medidas digitadas serão perdidas.', { perigo: true })) {
       return;
     }
     alterar('canais', padraoDoDente.map((nome) => canalVazio(nome)));
@@ -398,7 +400,7 @@ function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
             <button
               type="button"
               onClick={usarPadraoDoDente}
-              className="text-[#1a73c8] hover:underline"
+              className="text-marca-700 hover:underline"
               title="Troca os canais da tabela pelos canais padrão deste dente"
             >
               Usar canais padrão do dente
@@ -407,7 +409,7 @@ function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
           <button
             type="button"
             onClick={() => alterar('canais', [...dados.canais, canalVazio()])}
-            className="text-[#1a73c8] hover:underline"
+            className="text-marca-700 hover:underline"
           >
             + Criar novo canal
           </button>
@@ -568,8 +570,8 @@ function ModalImplante({ registro, onFechar, onSalvo }: ModalProps) {
       <Avisos semColuna={semColuna} erro={null} />
       <div className="space-y-3 max-w-2xl pt-6">
         <div className={linha}>
-          <label className={rotulo}>Fabricante:</label>
-          <input
+          <label htmlFor="modaldetalhesprocedimento-fabricante" className={rotulo}>Fabricante:</label>
+          <input id="modaldetalhesprocedimento-fabricante"
             list="fabricantes-implante"
             value={dados.fabricante}
             onChange={(e) => alterar('fabricante', e.target.value)}
@@ -638,8 +640,8 @@ function ModalImplante({ registro, onFechar, onSalvo }: ModalProps) {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-1 sm:gap-2">
-          <label className={`${rotulo} sm:pt-1`}>Especificações:</label>
-          <textarea
+          <label htmlFor="modaldetalhesprocedimento-especificacoes" className={`${rotulo} sm:pt-1`}>Especificações:</label>
+          <textarea id="modaldetalhesprocedimento-especificacoes"
             value={dados.especificacoes}
             onChange={(e) => alterar('especificacoes', e.target.value)}
             placeholder="Lote, torque de inserção, ISQ, plataforma, cicatrizador/pilar, enxerto..."

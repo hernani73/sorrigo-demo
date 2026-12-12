@@ -12,6 +12,8 @@ import {
   detectarRecorte,
   quadPadrao,
 } from '@/lib/recorte';
+import { avisar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
 
 interface Pedido {
   arquivo: File;
@@ -253,7 +255,7 @@ function ModalRecorteFoto({
       onConcluir(await aplicarRecorte(img, quad, textos.ladoMaximo, textos.arquivo));
     } catch (erro) {
       console.error('Erro ao recortar:', erro);
-      alert('Não foi possível recortar a foto. A foto original será usada.');
+      avisar.erro('Não foi possível recortar a foto. A foto original será usada.');
       onConcluir(arquivo);
     }
   }
@@ -263,7 +265,7 @@ function ModalRecorteFoto({
 
   // Portal no <body>: fica acima do menu inferior e de qualquer painel da página.
   return createPortal(
-    <div className="fixed inset-0 z-[120] bg-slate-950 flex flex-col text-white select-none" role="dialog" aria-label="Recortar foto">
+    <Modal rotulo="Recortar foto" className="fixed inset-0 z-[120] bg-slate-950 flex flex-col text-white select-none">
       <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10">
         <Crop size={22} className="text-marca-300" />
         <span className="font-bold text-sm">{modo === 'ROSTO' ? 'Recortar o rosto' : 'Recortar o exame / documento'}</span>
@@ -340,7 +342,7 @@ function ModalRecorteFoto({
           {aplicando ? 'Recortando...' : 'Usar recorte'}
         </button>
       </div>
-    </div>,
+    </Modal>,
     document.body
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RotateCcw, X } from 'lucide-react';
 import { urlAssinada } from '@/lib/arquivosPrivados';
 import { lerModelo3D, type Malha } from '@/lib/modelo3d';
+import { Modal } from '@/components/ui/Modal';
 
 /*
  * Visualizador de escaneamento oral (STL, PLY, OBJ) em WebGL2, sem bibliotecas.
@@ -326,7 +327,7 @@ export function Visualizador3D({ arquivoUrl, titulo, onFechar }: Visualizador3DP
   const resetar = useCallback(() => acoes.current?.resetar(), []);
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col bg-slate-900">
+    <Modal rotulo="Visualizador 3D" className="fixed inset-0 z-[80] flex flex-col bg-slate-900">
       <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-slate-950 text-white">
         <div className="min-w-0">
           <div className="font-semibold truncate">{titulo ?? 'Modelo 3D'}</div>
@@ -360,6 +361,6 @@ export function Visualizador3D({ arquivoUrl, titulo, onFechar }: Visualizador3DP
       ) : (
         <Cena malha={malha} registrarAcoes={registrarAcoes} />
       )}
-    </div>
+    </Modal>
   );
 }

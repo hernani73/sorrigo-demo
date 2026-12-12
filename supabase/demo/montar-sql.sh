@@ -45,6 +45,24 @@ $1$2/mg;
            $M/20261209_boletos.sql \
            $M/20261210_boletos_segunda_via.sql \
            $M/20261211_boletos_email.sql \
+           $M/20261212_guarda_prontuario.sql \
+           $M/20261213_exclusao_definitiva_opcional.sql \
+           $M/20261214_assinatura_digital.sql \
+           $M/20261215_memed.sql \
+           $M/20261216_memed_prescricoes.sql \
+           $M/20261217_profissional_sexo.sql \
+           $M/20261218_retornos.sql \
+           $M/20261219_protese.sql \
+           $M/20261220_admin_desenvolvedor.sql \
+           $M/20261221_unidades.sql \
+           $M/20261222_lgpd_termos_aviso_privacidade.sql \
+           $M/20261223_cpf_unico_por_clinica.sql \
+           $M/20261224_dados_contrato_documentos.sql \
+           $M/20261225_cep_paciente.sql \
+           $M/20261226_endereco_clinica.sql \
+           $M/20261227_endereco_detalhado.sql \
+           $M/20261228_limite_cadastro.sql \
+           $M/20261229_protecao_de_dados.sql \
            80_permissoes.sql \
            85_clinica_demo.sql \
            90_dados_demo.sql; do
@@ -62,3 +80,14 @@ echo "setup-demo.sql gerado ($(wc -l < setup-demo.sql) linhas)"
   done
 } > atualizar-demo.sql
 echo "atualizar-demo.sql gerado ($(wc -l < atualizar-demo.sql) linhas)"
+
+# Para a demonstração atualizada até 11/12/2026: só as migrations de 12/12 em diante.
+{
+  echo "-- GERADO por supabase/demo/montar-sql.sh — não edite à mão."
+  echo "-- Rode UMA vez no SQL Editor do projeto Supabase da DEMONSTRAÇÃO (atualização de 12/12/2026)."
+  for f in $M/20261212_guarda_prontuario.sql $M/20261213_exclusao_definitiva_opcional.sql $M/20261214_assinatura_digital.sql $M/20261215_memed.sql $M/20261216_memed_prescricoes.sql $M/20261217_profissional_sexo.sql $M/20261218_retornos.sql $M/20261219_protese.sql $M/20261220_admin_desenvolvedor.sql $M/20261221_unidades.sql $M/20261222_lgpd_termos_aviso_privacidade.sql $M/20261223_cpf_unico_por_clinica.sql $M/20261224_dados_contrato_documentos.sql $M/20261225_cep_paciente.sql $M/20261226_endereco_clinica.sql $M/20261227_endereco_detalhado.sql $M/20261228_limite_cadastro.sql $M/20261229_protecao_de_dados.sql 80_permissoes.sql 85_clinica_demo.sql; do
+    echo; echo "-- ===== $(basename "$f") ====="; conteudo "$f"
+  done
+  echo; echo "SELECT public.demo_popular();"
+} > atualizar-demo-2026-12-12.sql
+echo "atualizar-demo-2026-12-12.sql gerado ($(wc -l < atualizar-demo-2026-12-12.sql) linhas)"

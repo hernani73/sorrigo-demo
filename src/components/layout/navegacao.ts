@@ -12,6 +12,9 @@ import {
   Settings,
   UserPlus,
   CalendarPlus,
+  ShieldCheck,
+  RotateCw,
+  FlaskConical,
   type LucideIcon,
 } from 'lucide-react';
 import { planoLibera, type Plano, type Recurso } from '@/lib/planos';
@@ -38,7 +41,10 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     itens: [
       { href: '/agenda', rotulo: 'Agenda', descricao: 'Horários do dia e da semana', icone: CalendarDays, sinonimos: 'consultas horarios marcar' },
       { href: '/pacientes', rotulo: 'Pacientes', descricao: 'Cadastro, prontuário e odontograma', icone: Users, sinonimos: 'prontuario ficha odontograma' },
-      { href: '/exames', rotulo: 'Imagens e documentos', descricao: 'Radiografias, fotos e iDoc', icone: ScanLine, sinonimos: 'raio x exames idoc fotos' },
+      { href: '/retornos', rotulo: 'Retornos', descricao: 'Quem precisa voltar e ainda não marcou', icone: RotateCw, sinonimos: 'recall revisao profilaxia manutencao' },
+      { href: '/protese', rotulo: 'Prótese', descricao: 'Trabalhos no laboratório', icone: FlaskConical, sinonimos: 'laboratorio coroa protetico envio' },
+      { href: '/assinatura-digital', rotulo: 'Assinatura digital', descricao: 'Assinar com e-CPF / e-CNPJ (ICP-Brasil)', icone: ShieldCheck, sinonimos: 'certificado e-cpf ecpf ecnpj icp birdid assinar pdf' },
+      { href: '/exames', rotulo: 'Imagens/iDoc', descricao: 'Radiografias, fotos e documentos', icone: ScanLine, sinonimos: 'raio x exames idoc fotos' },
     ],
   },
   {
@@ -115,9 +121,4 @@ export function telaAtual(pathname: string | null): { item?: ItemMenu; grupo?: s
     if (item) return { item, grupo: g.titulo };
   }
   return {};
-}
-
-/** Remove acentos e caixa para comparar textos. */
-export function normalizar(texto: string): string {
-  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }

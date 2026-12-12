@@ -9,10 +9,11 @@ import {
   HORARIOS_GRADE,
   OPCOES_COMPROMISSO,
   OPCOES_PACIENTE,
-  UNIDADES_INICIAIS,
   horaParaMinutos,
 } from '@/lib/agenda';
 import { ImgPrivada } from '@/components/ArquivoPrivado';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
 
 interface ModalNovoAgendamentoProps {
   data: Date;
@@ -22,6 +23,7 @@ interface ModalNovoAgendamentoProps {
   agendamentosDoDia: Agendamento[];
   /** Profissionais ativos (cadastro). */
   prestadores: { nome: string; cor: string }[];
+  unidades: string[];
   /** Paciente já escolhido (ex.: agendar a avaliação de um lead do CRM). */
   pacienteInicial?: { id: string | null; nome: string };
   onFechar: () => void;
@@ -38,6 +40,7 @@ export function ModalNovoAgendamento({
   horaInicial,
   agendamentosDoDia,
   prestadores,
+  unidades,
   pacienteInicial,
   onFechar,
   onSalvo,
@@ -55,7 +58,7 @@ export function ModalNovoAgendamento({
   const [assuntoCompromisso, setAssuntoCompromisso] = useState('');
   const [procedimento, setProcedimento] = useState('Avaliação / Consulta');
   const [prestadorModal, setPrestadorModal] = useState(() => prestadores.at(0)?.nome ?? '');
-  const [unidadeModal, setUnidadeModal] = useState('Clínica Principal');
+  const [unidadeModal, setUnidadeModal] = useState(() => unidades.at(0) ?? '');
   const [duracaoModal, setDuracaoModal] = useState(30);
   const [salvando, setSalvando] = useState(false);
 
@@ -76,6 +79,7 @@ export function ModalNovoAgendamento({
       const { data, error } = await supabase
         .from('pacientes')
         .select('id, nome, telefone, cpf, foto_url')
+        .is('arquivado_em', null)
         .ilike('nome', `%${termo}%`)
         .order('nome', { ascending: true })
         .limit(8);
@@ -130,7 +134,7 @@ export function ModalNovoAgendamento({
 
     if (categoriaModal === 'paciente' && !pacienteNome.trim()) return;
     if (!prestadorModal) {
-      alert('Cadastre um profissional em Cadastros antes de agendar.');
+      avisar.info('Cadastre um profissional em Cadastros antes de agendar.');
       return;
     }
 
@@ -145,10 +149,10 @@ export function ModalNovoAgendamento({
     });
 
     if (conflito) {
-      const confirmar = window.confirm(
+      const confirmou = await confirmar(
         `Atenção: Este horário entra em conflito com "${conflito.paciente_nome}" (${conflito.hora_inicio.slice(0, 5)}). Deseja agendar mesmo assim?`
       );
-      if (!confirmar) return;
+      if (!confirmou) return;
     }
 
     setSalvando(true);
@@ -185,7 +189,7 @@ export function ModalNovoAgendamento({
     setSalvando(false);
 
     if (error) {
-      alert(
+      avisar.erro(
         'Não foi possível salvar no Supabase (verifique se a coluna "paciente_id" permite valores nulos): ' +
           error.message
       );
@@ -196,7 +200,7 @@ export function ModalNovoAgendamento({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+    <Modal onFechar={onFechar} rotulo="Novo agendamento" className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md overflow-visible">
         <div className="bg-marca-600 text-white px-4 py-3 flex items-center justify-between rounded-t-xl">
           <span className="font-bold text-sm flex items-center gap-2">
@@ -354,12 +358,12 @@ export function ModalNovoAgendamento({
             </div>
           )}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="modalnovoagendamento-campo" className="block text-xs font-bold text-slate-700 mb-1">
               {categoriaModal === 'paciente'
                 ? 'Procedimento / Tipo de Consulta'
                 : 'Motivo do Compromisso ou Ausência'}
             </label>
-            <select
+            <select id="modalnovoagendamento-campo"
               value={procedimento}
               onChange={(e) => handleProcedimentoChange(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -376,10 +380,10 @@ export function ModalNovoAgendamento({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Horário</label>
+              <label htmlFor="novoagendamento-horario" className="block text-xs font-bold text-slate-700 mb-1">Horário</label>
               <div className="relative">
                 <Clock size={18} className="absolute left-2.5 top-2.5 text-slate-400" />
-                <select
+                <select id="novoagendamento-horario"
                   value={horaModal}
                   onChange={(e) => setHoraModal(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg pl-8 pr-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -394,8 +398,8 @@ export function ModalNovoAgendamento({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Duração</label>
-              <select
+              <label htmlFor="modalnovoagendamento-duracao" className="block text-xs font-bold text-slate-700 mb-1">Duração</label>
+              <select id="modalnovoagendamento-duracao"
                 value={duracaoModal}
                 onChange={(e) => setDuracaoModal(Number(e.target.value))}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -413,8 +417,8 @@ export function ModalNovoAgendamento({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Prestador</label>
-              <select
+              <label htmlFor="modalnovoagendamento-prestador" className="block text-xs font-bold text-slate-700 mb-1">Prestador</label>
+              <select id="modalnovoagendamento-prestador"
                 value={prestadorModal}
                 onChange={(e) => setPrestadorModal(e.target.value)}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -429,13 +433,14 @@ export function ModalNovoAgendamento({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Unidade</label>
-              <select
+              <label htmlFor="modalnovoagendamento-unidade" className="block text-xs font-bold text-slate-700 mb-1">Unidade</label>
+              <select id="modalnovoagendamento-unidade"
                 value={unidadeModal}
                 onChange={(e) => setUnidadeModal(e.target.value)}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
               >
-                {UNIDADES_INICIAIS.map((u) => (
+                {unidades.length === 0 && <option value="">Nenhuma unidade cadastrada</option>}
+                {unidades.map((u) => (
                   <option key={u} value={u}>
                     {u}
                   </option>
@@ -462,6 +467,6 @@ export function ModalNovoAgendamento({
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }

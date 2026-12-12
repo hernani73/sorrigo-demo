@@ -7,6 +7,8 @@
 // canal que cada operadora divulga ao credenciado. Confirme no manual do
 // credenciado do seu contrato.
 
+import { semAcento } from '@/lib/formatar';
+
 export type CanalAutorizacao = 'PORTAL' | 'TELEFONE' | 'EMAIL' | 'PRESENCIAL' | 'NAO_EXIGE';
 
 export const ROTULO_CANAL: Record<CanalAutorizacao, string> = {
@@ -83,14 +85,6 @@ export const REGRAS_PADRAO_ANS: RegrasAutorizacao = {
   autorizacao_instrucoes: null,
 };
 
-function normalizar(nome: string): string {
-  return nome
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
 /** Orientações que cada operadora divulga ao credenciado (confirme no seu contrato). */
 const DICAS_POR_OPERADORA: { contem: string; instrucoes: string }[] = [
   {
@@ -121,7 +115,7 @@ const DICAS_POR_OPERADORA: { contem: string; instrucoes: string }[] = [
 
 /** Regras sugeridas para um convênio, pelo nome. Sempre revisáveis pela clínica. */
 export function regrasSugeridas(nomeConvenio: string): RegrasAutorizacao {
-  const n = normalizar(nomeConvenio);
+  const n = semAcento(nomeConvenio).trim();
   const dica = DICAS_POR_OPERADORA.find((d) => n.includes(d.contem));
   return { ...REGRAS_PADRAO_ANS, autorizacao_instrucoes: dica?.instrucoes ?? null };
 }

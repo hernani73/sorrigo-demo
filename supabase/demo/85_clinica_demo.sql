@@ -7,3 +7,14 @@ UPDATE public.clinicas
 -- Supabase não liberam isso sozinhos.
 GRANT EXECUTE ON FUNCTION public.tem_acesso(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.is_membro(uuid, uuid) TO service_role;
+
+-- Unidades fictícias da demonstração (a migration de unidades copia as da clínica real).
+DELETE FROM public.unidades
+ WHERE nome = 'Jardim Nova Manchest'
+   AND clinica_id = (SELECT id FROM public.clinicas WHERE slug = 'hgsodonto');
+INSERT INTO public.unidades (clinica_id, nome)
+SELECT c.id, u.nome
+  FROM public.clinicas c
+ CROSS JOIN (VALUES ('Clínica Principal'), ('Unidade Centro')) AS u(nome)
+ WHERE c.slug = 'hgsodonto'
+ON CONFLICT (clinica_id, nome) DO NOTHING;

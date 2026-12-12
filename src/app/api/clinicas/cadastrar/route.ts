@@ -1,8 +1,12 @@
 // Cadastro de clínica nova (SaaS): cria o usuário admin (e-mail já confirmado) e a
 // clínica em trial de 14 dias, de forma atômica. Usa service_role; chamado pela
 // página /cadastro. Não habilita signup público no Supabase — tudo passa por aqui.
+import { avisarSuporte } from '@/lib/aviso-suporte';
 import { NextResponse } from 'next/server';
 import { supabaseServidor } from '@/lib/supabase-servidor';
+import { VERSAO_TERMOS } from '@/lib/legal';
+import { problemaNaSenha } from '@/lib/seguranca';
+import { ipDaRequisicao, mensagemLimite, registrarTentativaCadastro } from '@/lib/limiteCadastro';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,10 +43,29 @@ export async function POST(req: Request) {
   const senha = String(body?.senha ?? '');
   const plano = String(body?.plano ?? 'consultorio');
 
+  if (body?.aceiteTermos !== true) {
+    return NextResponse.json({ erro: 'É preciso aceitar os Termos de Uso e a Política de Privacidade.' }, { status: 400 });
+  }
   if (nome.length < 2) return NextResponse.json({ erro: 'Informe o nome da clínica.' }, { status: 400 });
-  if (!email.includes('@')) return NextResponse.json({ erro: 'E-mail inválido.' }, { status: 400 });
-  if (senha.length < 6) return NextResponse.json({ erro: 'A senha precisa ter ao menos 6 caracteres.' }, { status: 400 });
+  if (nome.length > 120 || responsavel.length > 120) {
+    return NextResponse.json({ erro: 'Nome muito longo.' }, { status: 400 });
+  }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ erro: 'E-mail inválido.' }, { status: 400 });
+  }
+  const senhaFraca = problemaNaSenha(senha, email);
+  if (senhaFraca) return NextResponse.json({ erro: senhaFraca }, { status: 400 });
   if (!PLANOS.includes(plano)) return NextResponse.json({ erro: 'Plano inválido.' }, { status: 400 });
+
+  // 0) Limite por IP contra criação de contas em massa (src/lib/limiteCadastro.ts).
+  const ip = ipDaRequisicao(req);
+  const limite = await registrarTentativaCadastro(supabase, ip);
+  if (!limite.liberado) {
+    return NextResponse.json(
+      { erro: mensagemLimite(limite) },
+      { status: 429, headers: { 'Retry-After': String(limite.esperarSegundos) } }
+    );
+  }
 
   // 1) Cria o usuário admin (e-mail já confirmado, sem precisar de link).
   const { data: criado, error: erroUser } = await supabase.auth.admin.createUser({
@@ -52,9 +75,24 @@ export async function POST(req: Request) {
     user_metadata: { nome_completo: responsavel || nome },
   });
   if (erroUser || !criado?.user) {
-    const existe = /registered|already|exists/i.test(erroUser?.message ?? '');
+    const msg = erroUser?.message ?? '';
+    console.error('cadastrar clínica: erro ao criar usuário', erroUser?.status, (erroUser as { code?: string } | null)?.code, msg);
+    const existe = /registered|already|exists/i.test(msg);
+    const senha = /password|weak|pwned|leaked/i.test(msg);
+    if (!existe) {
+      await avisarSuporte('cadastro de clínica falhou', {
+        Clínica: nome, Responsável: responsavel, 'E-mail': email, Plano: plano,
+        Motivo: msg || 'sem mensagem do Supabase',
+      });
+    }
     return NextResponse.json(
-      { erro: existe ? 'Já existe uma conta com esse e-mail.' : 'Não foi possível criar a conta.' },
+      {
+        erro: existe
+          ? 'Já existe uma conta com esse e-mail. Use "Esqueci a senha" na tela de login.'
+          : senha
+            ? 'Essa senha foi recusada por segurança. Escolha outra, que você não use em outros sites.'
+            : 'Não foi possível criar a conta. Tente de novo em alguns minutos ou fale com o suporte pelo WhatsApp.',
+      },
       { status: 400 }
     );
   }
@@ -80,8 +118,19 @@ export async function POST(req: Request) {
     // Desfaz o usuário recém-criado para não deixar órfão.
     await supabase.auth.admin.deleteUser(adminId);
     console.error('cadastrar clínica: erro ao criar clínica', erroClinica);
+    await avisarSuporte('cadastro de clínica falhou', {
+      Clínica: nome, Responsável: responsavel, 'E-mail': email, Plano: plano,
+      Motivo: erroClinica?.message ?? 'clínica não criada',
+    });
     return NextResponse.json({ erro: 'Não foi possível criar a clínica.' }, { status: 500 });
   }
+
+  // 4) Prova do aceite (LGPD art. 6º, X): versão, momento e IP. Falha aqui não desfaz o cadastro.
+  const { error: erroAceite } = await supabase
+    .from('clinicas')
+    .update({ termos_versao: VERSAO_TERMOS, termos_aceitos_em: new Date().toISOString(), termos_aceitos_ip: ip })
+    .eq('id', cid as string);
+  if (erroAceite) console.error('cadastrar clínica: aceite dos termos não gravado', erroAceite);
 
   return NextResponse.json({ ok: true });
 }

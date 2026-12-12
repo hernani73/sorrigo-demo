@@ -4,7 +4,7 @@
 import { supabase, buscarTodos } from '@/lib/supabase';
 import { formatarDataISO, ROTULO_STATUS_AGENDAMENTO, type StatusAgendamento } from '@/lib/agenda';
 import { ehBocaToda, extrairDadosProcedimento } from '@/lib/prontuario';
-import { moeda } from '@/lib/gestao';
+import { dataBR, diaSeguinte, moeda } from '@/lib/formatar';
 import type { OdontogramaRegistro } from '@/types/database';
 
 // ------------------------------------------------------------------ Tipos
@@ -71,12 +71,7 @@ function falhou(error: { message: string } | null | undefined, contexto: string)
   if (error) throw new Error(`${contexto}: ${error.message}`);
 }
 
-/** Dia seguinte (AAAA-MM-DD). */
-export function diaSeguinte(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  d.setDate(d.getDate() + 1);
-  return formatarDataISO(d);
-}
+export { diaSeguinte };
 
 /** Dias corridos de a até b (AAAA-MM-DD). */
 function diasEntre(a: string, b: string): number {
@@ -87,11 +82,7 @@ function diasEntre(a: string, b: string): number {
 
 const inicioDoDia = (iso: string) => `${iso}T00:00:00-03:00`;
 
-export function dataBR(iso?: string | null): string {
-  if (!iso) return '';
-  const [a, m, d] = iso.slice(0, 10).split('-');
-  return d && m && a ? `${d}/${m}/${a}` : iso;
-}
+export { dataBR };
 
 export function dataHoraBR(iso?: string | null): string {
   if (!iso) return '';

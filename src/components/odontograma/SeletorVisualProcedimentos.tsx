@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { IconeProcedimento } from '@/components/prontuario/IconeProcedimento';
 import { siglaProcedimento, tipoDaEspecialidade } from '@/lib/iconesProcedimento';
 import { CATEGORIA_MAIS_USADOS, comMaisUsados, type CategoriaProcedimentos } from '@/lib/procedimentos';
@@ -34,10 +34,9 @@ function abreviarEspecialidade(nome: string): string {
 }
 
 /**
- * Barra de categorias (como a do EasyDental): um ícone por categoria
- * (Dentística, Endodontia, Cirurgia...). Ao escolher a categoria, os
- * procedimentos dela aparecem abaixo em texto. O filtro/select de texto
- * continua disponível para busca.
+ * Barra de ícones numa linha só, rolando na horizontal (como a do EasyDental): uma
+ * categoria por ícone (Dentística, Endodontia, Cirurgia...) e, logo depois da categoria
+ * aberta, os ícones dos procedimentos dela. A busca por nome continua disponível.
  */
 export function SeletorVisualProcedimentos({
   catalogo,
@@ -55,59 +54,78 @@ export function SeletorVisualProcedimentos({
     comAtalhos.find((g) => g.itens.includes(procedimentoSelecionado)) ||
     comAtalhos.at(0);
 
+  // Ao abrir uma categoria, rola a barra até ela (a barra é "relative", então offsetLeft
+  // já é medido a partir dela), para os procedimentos aparecerem.
+  const barraRef = useRef<HTMLDivElement>(null);
+  const ativaRef = useRef<HTMLButtonElement>(null);
+  const especialidadeAtiva = grupoAtivo?.especialidade;
+  useEffect(() => {
+    const barra = barraRef.current;
+    const ativa = ativaRef.current;
+    if (!barra || !ativa) return;
+    barra.scrollTo({ left: Math.max(0, ativa.offsetLeft - 4), behavior: 'smooth' });
+  }, [especialidadeAtiva]);
+
   if (comAtalhos.length === 0 || !grupoAtivo) return null;
 
+  // Uma linha só, rolando na horizontal: as categorias e, logo depois da categoria
+  // aberta, os ícones dos procedimentos dela.
   return (
-    <div className="space-y-1.5 baixa:space-y-1">
-      <div className="flex gap-1 overflow-x-auto overflow-y-hidden py-1 baixa:py-0.5 -mx-0.5 px-1 border-b border-slate-200">
-        {comAtalhos.map((grupo) => {
-          const ativa = grupo.especialidade === grupoAtivo.especialidade;
-          return (
+    <div
+      ref={barraRef}
+      className="relative flex items-stretch gap-0.5 overflow-x-auto overflow-y-hidden py-0.5 -mx-0.5 px-0.5 border-y border-slate-200"
+    >
+      {comAtalhos.map((grupo) => {
+        const ativa = grupo.especialidade === grupoAtivo.especialidade;
+        return (
+          <Fragment key={grupo.especialidade}>
             <button
-              key={grupo.especialidade}
+              ref={ativa ? ativaRef : undefined}
               type="button"
               onClick={() => setAbaEscolhida(grupo.especialidade)}
               title={grupo.especialidade}
               aria-pressed={ativa}
-              className={`shrink-0 w-16 baixa:w-[58px] flex flex-col items-center gap-0.5 baixa:gap-0 px-1 py-1 baixa:py-0.5 rounded-lg text-[12px] baixa:text-[11px] [&_svg]:w-9 [&_svg]:h-9 baixa:[&_svg]:w-6 baixa:[&_svg]:h-6 font-semibold leading-tight transition ${
+              aria-expanded={ativa}
+              className={`shrink-0 flex items-center gap-1 px-1.5 rounded-md text-[12px] baixa:text-[11px] [&_svg]:w-5 [&_svg]:h-5 font-semibold leading-tight transition ${
                 ativa
                   ? 'bg-marca-100 text-marca-800 ring-2 ring-marca-500'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <IconeProcedimento tipo={tipoDaEspecialidade(grupo.especialidade)} tamanho={36} />
-              <span className="truncate max-w-full">{abreviarEspecialidade(grupo.especialidade)}</span>
+              <IconeProcedimento tipo={tipoDaEspecialidade(grupo.especialidade)} tamanho={20} />
+              <span className="whitespace-nowrap">{abreviarEspecialidade(grupo.especialidade)}</span>
             </button>
-          );
-        })}
-      </div>
 
-      {/* Um ícone com sigla por procedimento, numa linha só; o nome aparece ao passar o mouse. */}
-      <div className="flex gap-1 overflow-x-auto overflow-y-hidden p-1 bg-slate-50 rounded border border-slate-200">
-        {grupoAtivo.itens.map((item) => {
-          const selecionado = item === procedimentoSelecionado;
-          return (
-            <button
-              key={item}
-              type="button"
-              onClick={() => onSelecionar(item)}
-              title={item}
-              aria-label={item}
-              aria-pressed={selecionado}
-              className={`shrink-0 w-10 baixa:w-9 flex flex-col items-center py-0.5 baixa:py-0 rounded-lg border transition ${
-                selecionado
-                  ? 'border-marca-600 ring-1 ring-marca-400 bg-marca-100'
-                  : 'border-slate-200 bg-white hover:border-marca-300'
-              }`}
-            >
-              <IconeProcedimento nome={item} tamanho={24} className="baixa:w-[18px] baixa:h-[18px]" />
-              <span className="text-[10px] baixa:text-[9px] font-semibold leading-tight text-slate-700 whitespace-nowrap">
-                {siglaProcedimento(item)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+            {ativa && (
+              <div className="shrink-0 flex gap-0.5 px-0.5 mr-1 bg-slate-50 rounded border border-slate-200">
+                {grupo.itens.map((item) => {
+                  const selecionado = item === procedimentoSelecionado;
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => onSelecionar(item)}
+                      title={item}
+                      aria-label={item}
+                      aria-pressed={selecionado}
+                      className={`shrink-0 w-9 flex flex-col items-center rounded-md border transition ${
+                        selecionado
+                          ? 'border-marca-600 ring-1 ring-marca-400 bg-marca-100'
+                          : 'border-transparent hover:border-marca-300 hover:bg-white'
+                      }`}
+                    >
+                      <IconeProcedimento nome={item} tamanho={20} className="baixa:w-[18px] baixa:h-[18px]" />
+                      <span className="text-[11px] font-semibold leading-tight text-slate-700 whitespace-nowrap">
+                        {siglaProcedimento(item)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }

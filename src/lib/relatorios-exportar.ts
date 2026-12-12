@@ -1,8 +1,7 @@
 // Exportação dos relatórios: Excel (.xlsx, uma aba por seção) e PDF (página de
 // impressão aberta numa nova aba, onde o navegador salva como PDF).
 
-import * as XLSX from 'xlsx';
-import { moeda } from '@/lib/gestao';
+import { moeda } from '@/lib/formatar';
 import {
   dataBR,
   dataHoraBR,
@@ -68,7 +67,9 @@ function nomeAba(titulo: string, usados: Set<string>): string {
   return nome;
 }
 
-export function exportarExcel(c: Cabecalho, r: Resultado) {
+/** Gera e baixa o .xlsx. A biblioteca de planilhas só é carregada aqui, no clique. */
+export async function exportarExcel(c: Cabecalho, r: Resultado) {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
   const usados = new Set<string>();
 

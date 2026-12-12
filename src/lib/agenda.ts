@@ -76,8 +76,6 @@ export interface PacienteResumo {
   foto_url?: string | null;
 }
 
-export const UNIDADES_INICIAIS = ['Clínica Principal', 'Unidade Centro'];
-
 export const OPCOES_PACIENTE = [
   { label: 'Avaliação / Consulta', duracao: 30, cor: '#facc15' },
   { label: 'Procedimento / Tratamento', duracao: 60, cor: '#86efac' },
@@ -161,17 +159,75 @@ export function conflitoDeHorario(
   });
 }
 
-/**
- * Linha da grade onde o agendamento termina (onde fica a borda que se arrasta).
- * Respeita os limites da grade, como a própria tela.
- */
-export function ultimaLinhaDaGrade(
-  ag: Pick<Agendamento, 'hora_inicio' | 'duracao_minutos'>,
+/** Duração que o bloco ocupa na grade; desmarcado não ocupa o horário e vira um bloco de uma linha. */
+export function duracaoNaGrade(
+  ag: Pick<Agendamento, 'duracao_minutos' | 'status'>,
   minutosLinha = 30
-): string {
-  const fim = horaParaMinutos(ag.hora_inicio) + (ag.duracao_minutos || 30);
-  const ultima = fim - 1 - ((fim - 1) % minutosLinha);
-  const primeiraGrade = horaParaMinutos(HORARIOS_GRADE[0]);
-  const ultimaGrade = horaParaMinutos(HORARIOS_GRADE[HORARIOS_GRADE.length - 1]);
-  return minutosParaHora(Math.min(Math.max(ultima, primeiraGrade), ultimaGrade));
+): number {
+  return ocupaHorario(ag) ? ag.duracao_minutos || minutosLinha : minutosLinha;
+}
+
+/**
+ * Onde o bloco do agendamento fica na grade, em linhas: `topo` (0 = primeira linha) e `linhas`
+ * (altura). Respeita os limites da grade: antes das 08:00 ou depois do fim da última linha o
+ * bloco é encostado na borda, com no mínimo uma linha.
+ */
+export function posicaoNaGrade(
+  ag: Pick<Agendamento, 'hora_inicio' | 'duracao_minutos' | 'status'>,
+  minutosLinha = 30
+): { topo: number; linhas: number } {
+  const primeira = horaParaMinutos(HORARIOS_GRADE[0]);
+  const fimGrade = horaParaMinutos(HORARIOS_GRADE[HORARIOS_GRADE.length - 1]) + minutosLinha;
+  const inicioOriginal = horaParaMinutos(ag.hora_inicio);
+  const inicio = Math.min(Math.max(inicioOriginal, primeira), fimGrade - minutosLinha);
+  const fim = Math.min(Math.max(inicioOriginal + duracaoNaGrade(ag, minutosLinha), inicio + minutosLinha), fimGrade);
+  return { topo: (inicio - primeira) / minutosLinha, linhas: (fim - inicio) / minutosLinha };
+}
+
+/** A linha `hora` da grade está coberta pelo bloco do agendamento? */
+export function linhaOcupada(
+  ag: Pick<Agendamento, 'hora_inicio' | 'duracao_minutos' | 'status'>,
+  hora: string,
+  minutosLinha = 30
+): boolean {
+  if (!ocupaHorario(ag)) return false;
+  const { topo, linhas } = posicaoNaGrade(ag, minutosLinha);
+  const linha = (horaParaMinutos(hora) - horaParaMinutos(HORARIOS_GRADE[0])) / minutosLinha;
+  return linha >= Math.floor(topo) && linha < Math.ceil(topo + linhas);
+}
+
+/**
+ * Divide os blocos que se sobrepõem em colunas lado a lado (como numa agenda de calendário).
+ * Devolve, para cada id, a coluna e quantas colunas o grupo de sobreposição tem.
+ */
+export function distribuirColunas<
+  T extends Pick<Agendamento, 'id' | 'hora_inicio' | 'duracao_minutos' | 'status'>,
+>(itens: T[]): Map<string, { coluna: number; colunas: number }> {
+  const resultado = new Map<string, { coluna: number; colunas: number }>();
+  const faixas = itens
+    .map((ag) => {
+      const { topo, linhas } = posicaoNaGrade(ag);
+      return { id: ag.id, inicio: topo, fim: topo + linhas };
+    })
+    .sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
+
+  let grupo: { id: string; coluna: number }[] = [];
+  let fimDasColunas: number[] = [];
+  let fimDoGrupo = -Infinity;
+  const fechar = () => {
+    for (const m of grupo) resultado.set(m.id, { coluna: m.coluna, colunas: fimDasColunas.length });
+    grupo = [];
+    fimDasColunas = [];
+  };
+
+  for (const f of faixas) {
+    if (f.inicio >= fimDoGrupo) fechar();
+    let coluna = fimDasColunas.findIndex((fim) => fim <= f.inicio);
+    if (coluna === -1) coluna = fimDasColunas.length;
+    fimDasColunas[coluna] = f.fim;
+    grupo.push({ id: f.id, coluna });
+    fimDoGrupo = Math.max(fimDoGrupo, f.fim);
+  }
+  fechar();
+  return resultado;
 }

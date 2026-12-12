@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { clinicaExibida } from '@/lib/clinica-servidor';
 import { supabaseServidor } from '@/lib/supabase-servidor';
+import { hojeSaoPaulo } from '@/lib/formatar';
 import { TOKEN_UUID } from '@/lib/publico';
 
 export const runtime = 'nodejs';
@@ -21,10 +22,6 @@ interface LinhaAgendamento {
   prestador: string;
   unidade: string;
   status: string;
-}
-
-function hojeSaoPaulo(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 }
 
 function resumo(ag: LinhaAgendamento) {
@@ -89,12 +86,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     .from('agendamentos')
     .update(alteracoes)
     .eq('id', ag.id)
+    .eq('confirmacao_token', token)
+    .eq('data', ag.data)
+    .eq('hora_inicio', ag.hora_inicio)
+    .eq('status', ag.status)
+    .gte('data', hojeSaoPaulo())
+    .not('status', 'in', '(ATENDIDO,FALTOU)')
     .select(CAMPOS)
-    .single();
-  if (error || !data) {
+    .maybeSingle();
+  if (error) {
     console.error('confirmação pública: falha ao atualizar', error);
     return NextResponse.json({ erro: 'não foi possível registrar' }, { status: 500 });
   }
+  if (!data) return NextResponse.json({ erro: 'a consulta foi alterada; atualize a página' }, { status: 409 });
 
   const { nome } = await clinicaExibida(supabase, ag.clinica_id);
   return NextResponse.json({ ...resumo(data as LinhaAgendamento), clinica: nome });

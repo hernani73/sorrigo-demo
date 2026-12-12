@@ -23,6 +23,9 @@ import {
 } from 'lucide-react';
 import { RecursoBloqueado } from '@/components/layout/RecursoBloqueado';
 import { planoAtual, planoLibera, type Plano } from '@/lib/planos';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Modal as Janela } from '@/components/ui/Modal';
+import { Carregando } from '@/components/ui/Carregando';
 
 const inputCls =
   'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500';
@@ -123,18 +126,19 @@ export default function EstoquePage() {
     };
     if (id) {
       const { error } = await supabase.from('estoque_itens').update(payload).eq('id', id);
-      if (error) return alert('Erro ao salvar item: ' + error.message);
+      if (error) return avisar.erro('Erro ao salvar item: ' + error.message);
     } else {
       const { data, error } = await supabase.from('estoque_itens').insert(payload).select('id').single();
-      if (error) return alert('Erro ao salvar item: ' + error.message);
+      if (error) return avisar.erro('Erro ao salvar item: ' + error.message);
       if (data && quantidadeInicial && quantidadeInicial > 0) {
-        await supabase.from('estoque_movimentos').insert({
+        const { error: erroSaldo } = await supabase.from('estoque_movimentos').insert({
           item_id: data.id,
           tipo: 'ENTRADA',
           quantidade: quantidadeInicial,
           motivo: 'Saldo inicial',
           criado_por: await emailUsuarioAtual(),
         });
+        if (erroSaldo) avisar.erro('Item criado, mas não foi possível registrar o saldo inicial: ' + erroSaldo.message);
       }
     }
     setFormItem(null);
@@ -142,9 +146,9 @@ export default function EstoquePage() {
   }
 
   async function excluirItem(i: EstoqueItem) {
-    if (!confirm(`Excluir "${i.nome}" e todo o histórico de movimentações? Para guardar o histórico, prefira desativar.`)) return;
+    if (!await confirmar(`Excluir "${i.nome}" e todo o histórico de movimentações? Para guardar o histórico, prefira desativar.`, { perigo: true })) return;
     const { error } = await supabase.from('estoque_itens').delete().eq('id', i.id);
-    if (error) alert('Erro ao excluir: ' + error.message);
+    if (error) avisar.erro('Erro ao excluir: ' + error.message);
     recarregar();
   }
 
@@ -263,46 +267,46 @@ export default function EstoquePage() {
           <form onSubmit={salvarItem} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className={labelCls}>Nome *</label>
-                <input required className={inputCls} value={formItem.nome} onChange={(e) => setFormItem({ ...formItem, nome: e.target.value })} />
+                <label htmlFor="estoque-nome" className={labelCls}>Nome *</label>
+                <input id="estoque-nome" required className={inputCls} value={formItem.nome} onChange={(e) => setFormItem({ ...formItem, nome: e.target.value })} />
               </div>
               <div>
-                <label className={labelCls}>Categoria</label>
-                <select className={inputCls} value={formItem.categoria ?? ''} onChange={(e) => setFormItem({ ...formItem, categoria: e.target.value })}>
+                <label htmlFor="estoque-categoria" className={labelCls}>Categoria</label>
+                <select id="estoque-categoria" className={inputCls} value={formItem.categoria ?? ''} onChange={(e) => setFormItem({ ...formItem, categoria: e.target.value })}>
                   {CATEGORIAS.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelCls}>Unidade</label>
-                <select className={inputCls} value={formItem.unidade} onChange={(e) => setFormItem({ ...formItem, unidade: e.target.value })}>
+                <label htmlFor="estoque-unidade" className={labelCls}>Unidade</label>
+                <select id="estoque-unidade" className={inputCls} value={formItem.unidade} onChange={(e) => setFormItem({ ...formItem, unidade: e.target.value })}>
                   {UNIDADES.map((u) => <option key={u}>{u}</option>)}
                 </select>
               </div>
               {!formItem.id && (
                 <div>
-                  <label className={labelCls}>Saldo inicial</label>
-                  <input type="number" min={0} step="0.01" className={inputCls} value={formItem.quantidadeInicial ?? 0}
+                  <label htmlFor="estoque-saldo-inicial" className={labelCls}>Saldo inicial</label>
+                  <input id="estoque-saldo-inicial" type="number" min={0} step="0.01" className={inputCls} value={formItem.quantidadeInicial ?? 0}
                     onChange={(e) => setFormItem({ ...formItem, quantidadeInicial: Number(e.target.value) })} />
                 </div>
               )}
               <div>
-                <label className={labelCls}>Estoque mínimo</label>
-                <input type="number" min={0} step="0.01" className={inputCls} value={formItem.quantidade_minima}
+                <label htmlFor="estoque-estoque-minimo" className={labelCls}>Estoque mínimo</label>
+                <input id="estoque-estoque-minimo" type="number" min={0} step="0.01" className={inputCls} value={formItem.quantidade_minima}
                   onChange={(e) => setFormItem({ ...formItem, quantidade_minima: Number(e.target.value) })} />
               </div>
               <div>
-                <label className={labelCls}>Custo unitário (R$)</label>
-                <input type="number" min={0} step="0.01" className={inputCls} value={formItem.custo_unitario ?? ''}
+                <label htmlFor="estoque-custo-unitario-r" className={labelCls}>Custo unitário (R$)</label>
+                <input id="estoque-custo-unitario-r" type="number" min={0} step="0.01" className={inputCls} value={formItem.custo_unitario ?? ''}
                   onChange={(e) => setFormItem({ ...formItem, custo_unitario: e.target.value ? Number(e.target.value) : null })} />
               </div>
               <div>
-                <label className={labelCls}>Validade</label>
-                <input type="date" className={inputCls} value={formItem.validade ?? ''}
+                <label htmlFor="estoque-validade" className={labelCls}>Validade</label>
+                <input id="estoque-validade" type="date" className={inputCls} value={formItem.validade ?? ''}
                   onChange={(e) => setFormItem({ ...formItem, validade: e.target.value || null })} />
               </div>
               <div className="col-span-2">
-                <label className={labelCls}>Fornecedor</label>
-                <input className={inputCls} value={formItem.fornecedor ?? ''} onChange={(e) => setFormItem({ ...formItem, fornecedor: e.target.value })} />
+                <label htmlFor="estoque-fornecedor" className={labelCls}>Fornecedor</label>
+                <input id="estoque-fornecedor" className={inputCls} value={formItem.fornecedor ?? ''} onChange={(e) => setFormItem({ ...formItem, fornecedor: e.target.value })} />
               </div>
             </div>
             <label className="inline-flex items-center gap-2 text-xs text-slate-700">
@@ -332,7 +336,7 @@ export default function EstoquePage() {
 
 function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <Janela onFechar={onFechar} rotulo={titulo} className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between px-5 py-3.5 border-b">
           <h2 className="font-bold text-slate-800 text-sm">{titulo}</h2>
@@ -340,7 +344,7 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </Janela>
   );
 }
 
@@ -360,7 +364,7 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (tipo !== 'AJUSTE' && qtd <= 0) return;
-    if (tipo === 'SAIDA' && saldoFinal < 0 && !confirm('A saída deixa o saldo negativo. Registrar mesmo assim?')) return;
+    if (tipo === 'SAIDA' && saldoFinal < 0 && !await confirmar('A saída deixa o saldo negativo. Registrar mesmo assim?')) return;
     setSalvando(true);
     const { error } = await supabase.from('estoque_movimentos').insert({
       item_id: item.id,
@@ -370,7 +374,7 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
       criado_por: await emailUsuarioAtual(),
     });
     setSalvando(false);
-    if (error) return alert('Erro ao registrar: ' + error.message);
+    if (error) return avisar.erro('Erro ao registrar: ' + error.message);
     onSalvo();
   }
 
@@ -379,12 +383,12 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
       <form onSubmit={salvar} className="space-y-3">
         <p className="text-xs text-slate-500">Saldo atual: <strong>{fmtQtd(item.quantidade)} {item.unidade}</strong></p>
         <div>
-          <label className={labelCls}>{tipo === 'AJUSTE' ? `Saldo contado (${item.unidade})` : `Quantidade (${item.unidade})`}</label>
-          <input autoFocus required type="number" min={0} step="0.01" className={inputCls} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
+          <label htmlFor="estoque-quantidade" className={labelCls}>{tipo === 'AJUSTE' ? `Saldo contado (${item.unidade})` : `Quantidade (${item.unidade})`}</label>
+          <input id="estoque-quantidade" autoFocus required type="number" min={0} step="0.01" className={inputCls} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
         </div>
         <div>
-          <label className={labelCls}>{tipo === 'ENTRADA' ? 'Nota fiscal / fornecedor (opcional)' : 'Motivo (opcional)'}</label>
-          <input className={inputCls} value={motivo} onChange={(e) => setMotivo(e.target.value)}
+          <label htmlFor="estoque-campo" className={labelCls}>{tipo === 'ENTRADA' ? 'Nota fiscal / fornecedor (opcional)' : 'Motivo (opcional)'}</label>
+          <input id="estoque-campo" className={inputCls} value={motivo} onChange={(e) => setMotivo(e.target.value)}
             placeholder={tipo === 'SAIDA' ? 'Ex.: uso em atendimento, vencido, quebra...' : ''} />
         </div>
         <p className="text-xs text-slate-600">Saldo após o registro: <strong className={saldoFinal < 0 ? 'text-rose-700' : ''}>{fmtQtd(saldoFinal)} {item.unidade}</strong></p>
@@ -418,7 +422,7 @@ function ModalHistorico({ item, onFechar }: { item: EstoqueItem; onFechar: () =>
   return (
     <Modal titulo={`Histórico — ${item.nome}`} onFechar={onFechar}>
       {!movs ? (
-        <p className="text-xs text-slate-400">Carregando...</p>
+        <Carregando texto="Carregando..." className="text-xs text-slate-400" />
       ) : movs.length === 0 ? (
         <p className="text-xs text-slate-400">Nenhuma movimentação.</p>
       ) : (

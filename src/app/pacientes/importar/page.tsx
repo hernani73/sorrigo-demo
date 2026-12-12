@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import * as XLSX from 'xlsx';
 import { supabase, buscarTodos } from '@/lib/supabase';
 import {
   ArrowLeft,
@@ -12,6 +11,7 @@ import {
   AlertTriangle,
   Users,
 } from 'lucide-react';
+import { avisar } from '@/lib/avisos';
 
 interface PacienteExtraido {
   nome: string;
@@ -38,6 +38,8 @@ export default function ImportarPacientesEasyDentalPage() {
 
     try {
       const buffer = await file.arrayBuffer();
+      // Biblioteca de planilhas carregada só agora, ao abrir o arquivo (~150 KB a menos na tela).
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(buffer, { type: 'array' });
       const primeiraAba = workbook.SheetNames[0];
       const sheet = workbook.Sheets[primeiraAba];
@@ -115,7 +117,7 @@ export default function ImportarPacientesEasyDentalPage() {
 
       setListaExtraida(pacientesEncontrados);
     } catch (err) {
-      alert('Erro ao ler a planilha: ' + ((err instanceof Error && err.message) || 'Formato inválido'));
+      avisar.erro('Erro ao ler a planilha: ' + ((err instanceof Error && err.message) || 'Formato inválido'));
     } finally {
       setProcessandoArquivo(false);
     }
@@ -146,7 +148,7 @@ export default function ImportarPacientesEasyDentalPage() {
       const lote = payload.slice(i, i + tamanhoLote);
       const { error } = await supabase.from('pacientes').insert(lote);
       if (error) {
-        alert('Erro durante a importação: ' + error.message);
+        avisar.erro('Erro durante a importação: ' + error.message);
         setImportando(false);
         return;
       }

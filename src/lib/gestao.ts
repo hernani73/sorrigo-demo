@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import type { CanalAutorizacao } from '@/lib/autorizacoes';
+import { useConsulta } from '@/lib/cacheConsultas';
 import { supabase } from '@/lib/supabase';
 
 // Tipos e leitura dos cadastros administrativos (migration 20261122_gestao_clinica).
@@ -14,6 +14,17 @@ export interface Profissional {
   especialidade?: string | null;
   telefone?: string | null;
   email?: string | null;
+  cpf?: string | null;
+  rg?: string | null;
+  endereco?: string | null;
+  numero?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cep?: string | null;
+  sexo?: 'Feminino' | 'Masculino' | null;
+  data_nascimento?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
   cor: string;
   percentual_comissao: number;
   padrao: boolean;
@@ -48,40 +59,39 @@ export interface Convenio {
 
 /** Profissionais e convênios cadastrados (ativos e inativos). */
 function useTabela<T>(tabela: string, ordem: string) {
-  const [itens, setItens] = useState<T[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
-
-  const buscar = useCallback(
-    () => supabase.from(tabela).select('*').order(ordem, { ascending: true }),
-    [tabela, ordem]
-  );
-
-  useEffect(() => {
-    let ativo = true;
-    buscar().then(({ data, error }) => {
-      if (!ativo) return;
-      setItens((data as T[]) ?? []);
-      setErro(error?.message ?? null);
-      setCarregando(false);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [buscar]);
-
-  const recarregar = useCallback(async () => {
-    const { data, error } = await buscar();
-    setItens((data as T[]) ?? []);
-    setErro(error?.message ?? null);
-  }, [buscar]);
-
-  return { itens, carregando, erro, recarregar };
+  // Compartilhado entre telas e componentes (src/lib/cacheConsultas.ts): uma busca só,
+  // e ao trocar de tela a lista aparece na hora enquanto é atualizada em segundo plano.
+  const { dados, carregando, erro, recarregar } = useConsulta<T[]>(`tabela:${tabela}:${ordem}`, async () => {
+    const { data, error } = await supabase.from(tabela).select('*').order(ordem, { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data as T[]) ?? [];
+  });
+  return { itens: dados ?? SEM_ITENS, carregando, erro, recarregar };
 }
+
+// Referência fixa enquanto carrega, para não disparar efeitos a cada render.
+const SEM_ITENS: never[] = [];
 
 export function useProfissionais() {
   const { itens, ...resto } = useTabela<Profissional>('profissionais', 'nome');
   return { profissionais: itens, ...resto };
+}
+
+export interface Unidade {
+  id: string;
+  nome: string;
+  ativo: boolean;
+}
+
+export function useUnidades() {
+  const { itens, ...resto } = useTabela<Unidade>('unidades', 'nome');
+  return { unidades: itens, ...resto };
+}
+
+/** Nomes das unidades ativas da clínica. Clínica nova começa sem nenhuma. */
+export function useNomesUnidades(): string[] {
+  const { unidades } = useUnidades();
+  return unidades.filter((u) => u.ativo).map((u) => u.nome);
 }
 
 export function useConvenios() {
@@ -235,8 +245,7 @@ export interface EstoqueMovimento {
 
 // ------------------------------------------------------------- Utilidades
 
-export const moeda = (v: number) =>
-  Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export { moeda } from '@/lib/formatar';
 
 /** Primeiro e último dia (AAAA-MM-DD) do mês de uma data. */
 export function limitesDoMes(ref: Date): { inicio: string; fim: string } {
@@ -257,4 +266,9 @@ export async function emailUsuarioAtual(): Promise<string | null> {
 export async function tokenSessao(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
+}
+
+/** Tratamento do profissional nos documentos: Dra. para o sexo feminino, Dr. nos demais casos. */
+export function tratamentoDentista(sexo?: string | null): 'Dr.' | 'Dra.' {
+  return sexo === 'Feminino' ? 'Dra.' : 'Dr.';
 }

@@ -12,6 +12,7 @@ import {
   type Filtros,
   type Resultado,
 } from '@/lib/relatorios';
+import { avisar } from '@/lib/avisos';
 import { exportarExcel, exportarPdf, formatarValor, type Cabecalho } from '@/lib/relatorios-exportar';
 import { RecursoBloqueado } from '@/components/layout/RecursoBloqueado';
 import { planoAtual, planoLibera, type Plano } from '@/lib/planos';
@@ -327,7 +328,11 @@ export default function RelatoriosPage() {
                 <button
                   type="button"
                   disabled={!resultado || gerando}
-                  onClick={() => resultado && cabecalho && exportarExcel(cabecalho, resultado)}
+                  onClick={() =>
+                    resultado &&
+                    cabecalho &&
+                    exportarExcel(cabecalho, resultado).catch(() => avisar.erro('Não foi possível gerar a planilha. Tente de novo.'))
+                  }
                   className="inline-flex items-center gap-1.5 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 text-xs font-bold px-3 py-2 rounded-lg"
                 >
                   <FileSpreadsheet size={18} /> Excel

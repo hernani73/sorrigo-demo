@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { supabase, buscarTodos } from '@/lib/supabase';
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 import { formatarDataISO } from '@/lib/agenda';
-import { FinanceiroLancamento, Paciente } from '@/types/database';
+import { FinanceiroLancamento } from '@/types/database';
 import {
   ArrowUpCircle,
   ArrowDownCircle,
@@ -18,6 +18,24 @@ import {
 } from 'lucide-react';
 import { RecursoBloqueado } from '@/components/layout/RecursoBloqueado';
 import { planoAtual, planoLibera, type Plano } from '@/lib/planos';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
+import { Carregando } from '@/components/ui/Carregando';
+import { moeda } from '@/lib/formatar';
+import { useConsulta } from '@/lib/cacheConsultas';
+import { useNomesPacientes } from '@/lib/nomesPacientes';
+import { ErroConsulta } from '@/components/ui/ErroConsulta';
+
+const SEM_LANCAMENTOS: FinanceiroLancamento[] = [];
+
+async function buscarLancamentos(): Promise<FinanceiroLancamento[]> {
+  const { data, error } = await supabase
+    .from('financeiro_lancamentos')
+    .select('*, pacientes(nome)')
+    .order('data_vencimento', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data as FinanceiroLancamento[]) ?? [];
+}
 
 export default function FinanceiroPage() {
   const [plano, setPlano] = useState<Plano | null>(null);
@@ -25,10 +43,7 @@ export default function FinanceiroPage() {
     planoAtual().then(setPlano);
   }, []);
   const hojeIso = formatarDataISO(new Date());
-  const [lancamentos, setLancamentos] = useState<FinanceiroLancamento[]>([]);
-  const [pacientes, setPacientes] = useState<Paciente[]>([]);
   const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'RECEITA' | 'DESPESA'>('TODOS');
-  const [loading, setLoading] = useState(true);
   const [modalAberto, setModalAberto] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
@@ -42,49 +57,18 @@ export default function FinanceiroPage() {
   const [status, setStatus] = useState<'PAGO' | 'PENDENTE'>('PAGO');
   const [dataVencimento, setDataVencimento] = useState(hojeIso);
 
-  const buscarDados = useCallback(
-    () =>
-      Promise.all([
-        supabase
-          .from('financeiro_lancamentos')
-          .select('*, pacientes(nome)')
-          .order('data_vencimento', { ascending: false }),
-        buscarTodos<Pick<Paciente, 'id' | 'nome'>>((de, ate) =>
-          supabase
-            .from('pacientes')
-            .select('id, nome')
-            .order('nome', { ascending: true })
-            .order('id', { ascending: true })
-            .range(de, ate)
-        ),
-      ]),
-    []
-  );
-
-  const aplicarDados = useCallback(
-    ([resFinanceiro, resPacientes]: Awaited<ReturnType<typeof buscarDados>>) => {
-      if (resFinanceiro.data) setLancamentos(resFinanceiro.data as FinanceiroLancamento[]);
-      if (resPacientes.data) setPacientes(resPacientes.data as Paciente[]);
-      setLoading(false);
-    },
-    []
-  );
+  // Lançamentos guardados entre telas (src/lib/cacheConsultas.ts): voltar ao Financeiro é
+  // instantâneo e a lista se atualiza ao voltar para a aba do navegador.
+  const consulta = useConsulta('financeiro:lancamentos', buscarLancamentos, { frescoMs: 0 });
+  const lancamentos = consulta.dados ?? SEM_LANCAMENTOS;
+  const loading = consulta.dados === undefined && !consulta.erro;
+  // A lista de pacientes só serve ao formulário: buscada quando ele abre.
+  const { pacientes, carregando: carregandoPacientes } = useNomesPacientes(modalAberto);
 
   // Recarrega após salvar, baixar ou excluir um lançamento.
   async function carregarDados() {
-    setLoading(true);
-    aplicarDados(await buscarDados());
+    await consulta.recarregar();
   }
-
-  useEffect(() => {
-    let ativo = true;
-    buscarDados().then((res) => {
-      if (ativo) aplicarDados(res);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [buscarDados, aplicarDados]);
 
   function abrirModalComTipo(tipoInicial: 'RECEITA' | 'DESPESA') {
     setTipo(tipoInicial);
@@ -115,7 +99,7 @@ export default function FinanceiroPage() {
     setSalvando(false);
 
     if (error) {
-      alert('Erro ao salvar lançamento financeiro: ' + error.message);
+      avisar.erro('Erro ao salvar lançamento financeiro: ' + error.message);
       return;
     }
 
@@ -133,15 +117,17 @@ export default function FinanceiroPage() {
       .update({ status: novoStatus })
       .eq('id', item.id);
 
-    if (!error) carregarDados();
+    if (error) return avisar.erro('Não foi possível alterar o status: ' + error.message);
+    carregarDados();
   }
 
   async function excluirLancamento(id: string) {
-    const confirmou = window.confirm('Deseja excluir este lançamento financeiro?');
+    const confirmou = await confirmar('Deseja excluir este lançamento financeiro?', { perigo: true });
     if (!confirmou) return;
 
     const { error } = await supabase.from('financeiro_lancamentos').delete().eq('id', id);
-    if (!error) carregarDados();
+    if (error) return avisar.erro('Não foi possível excluir o lançamento: ' + error.message);
+    carregarDados();
   }
   const totalReceitasPagas = lancamentos
     .filter((l) => l.tipo === 'RECEITA' && l.status === 'PAGO')
@@ -196,6 +182,15 @@ export default function FinanceiroPage() {
         </div>
       </div>
 
+      {consulta.erro && consulta.dados !== undefined && (
+        <ErroConsulta
+          mensagem={`Não foi possível atualizar os lançamentos: ${consulta.erro}`}
+          onTentar={() => void consulta.recarregar()}
+          carregando={consulta.carregando}
+          compacto
+        />
+      )}
+
       {/* Cards de Resumo Financeiro */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -204,7 +199,7 @@ export default function FinanceiroPage() {
             <ArrowUpCircle size={24} />
           </div>
           <div className="text-2xl font-bold text-slate-800">
-            R$ {totalReceitasPagas.toFixed(2)}
+            {moeda(totalReceitasPagas)}
           </div>
         </div>
 
@@ -214,7 +209,7 @@ export default function FinanceiroPage() {
             <ArrowDownCircle size={24} />
           </div>
           <div className="text-2xl font-bold text-slate-800">
-            R$ {totalDespesasPagas.toFixed(2)}
+            {moeda(totalDespesasPagas)}
           </div>
         </div>
 
@@ -228,7 +223,7 @@ export default function FinanceiroPage() {
               saldoEmCaixa >= 0 ? 'text-emerald-700' : 'text-rose-700'
             }`}
           >
-            R$ {saldoEmCaixa.toFixed(2)}
+            {moeda(saldoEmCaixa)}
           </div>
         </div>
 
@@ -238,7 +233,7 @@ export default function FinanceiroPage() {
             <Clock size={24} />
           </div>
           <div className="text-2xl font-bold text-amber-700">
-            R$ {totalAReceber.toFixed(2)}
+            {moeda(totalAReceber)}
           </div>
         </div>
       </div>
@@ -254,6 +249,7 @@ export default function FinanceiroPage() {
           <div className="flex gap-2">
             <button
               onClick={() => setFiltroTipo('TODOS')}
+              aria-pressed={filtroTipo === 'TODOS'}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 filtroTipo === 'TODOS'
                   ? 'bg-slate-800 text-white'
@@ -264,6 +260,7 @@ export default function FinanceiroPage() {
             </button>
             <button
               onClick={() => setFiltroTipo('RECEITA')}
+              aria-pressed={filtroTipo === 'RECEITA'}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 filtroTipo === 'RECEITA'
                   ? 'bg-emerald-600 text-white'
@@ -274,6 +271,7 @@ export default function FinanceiroPage() {
             </button>
             <button
               onClick={() => setFiltroTipo('DESPESA')}
+              aria-pressed={filtroTipo === 'DESPESA'}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 filtroTipo === 'DESPESA'
                   ? 'bg-rose-600 text-white'
@@ -286,7 +284,15 @@ export default function FinanceiroPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-slate-500">Carregando lançamentos...</div>
+          <Carregando texto="Carregando lançamentos..." className="p-8 text-center text-slate-500" />
+        ) : consulta.erro && consulta.dados === undefined ? (
+          <div className="p-4">
+            <ErroConsulta
+              mensagem={`Não foi possível carregar os lançamentos: ${consulta.erro}`}
+              onTentar={() => void consulta.recarregar()}
+              carregando={consulta.carregando}
+            />
+          </div>
         ) : lancamentosFiltrados.length === 0 ? (
           <div className="p-10 text-center text-slate-500">
             Nenhuma movimentação encontrada. Clique em <strong>Nova Receita</strong> ou{' '}
@@ -328,7 +334,7 @@ export default function FinanceiroPage() {
                         item.tipo === 'RECEITA' ? 'text-emerald-600' : 'text-rose-600'
                       }`}
                     >
-                      {item.tipo === 'RECEITA' ? '+ ' : '- '}R$ {Number(item.valor).toFixed(2)}
+                      {item.tipo === 'RECEITA' ? '+ ' : '- '}{moeda(Number(item.valor))}
                     </td>
                     <td className="py-4 px-6">
                       <button
@@ -354,10 +360,11 @@ export default function FinanceiroPage() {
                     <td className="py-4 px-6 text-right">
                       <button
                         onClick={() => excluirLancamento(item.id)}
+                        aria-label={`Excluir lançamento: ${item.descricao}`}
                         title="Excluir lançamento"
                         className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
                       >
-                        <Trash2 size={20} />
+                        <Trash2 size={20} aria-hidden="true" />
                       </button>
                     </td>
                   </tr>
@@ -369,17 +376,19 @@ export default function FinanceiroPage() {
       </div>
       {/* Modal de Lançamento Financeiro */}
       {modalAberto && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <Modal onFechar={() => setModalAberto(false)} rotulo="Lançamento financeiro" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b bg-slate-50">
               <h2 className="text-lg font-bold text-slate-800">
                 {tipo === 'RECEITA' ? 'Registrar Nova Receita' : 'Registrar Nova Despesa'}
               </h2>
               <button
+                type="button"
                 onClick={() => setModalAberto(false)}
+                aria-label="Fechar lançamento financeiro"
                 className="text-slate-400 hover:text-slate-600"
               >
-                <X size={24} />
+                <X size={24} aria-hidden="true" />
               </button>
             </div>
 
@@ -418,15 +427,15 @@ export default function FinanceiroPage() {
 
               {tipo === 'RECEITA' && (
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="financeiro-vincular-paciente-opcional" className="block text-sm font-medium text-slate-700 mb-1">
                     Vincular Paciente (Opcional)
                   </label>
-                  <select
+                  <select id="financeiro-vincular-paciente-opcional"
                     value={pacienteId}
                     onChange={(e) => setPacienteId(e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
                   >
-                    <option value="">Sem vínculo específico</option>
+                    <option value="">{carregandoPacientes ? 'Carregando pacientes...' : 'Sem vínculo específico'}</option>
                     {pacientes.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nome}
@@ -437,8 +446,8 @@ export default function FinanceiroPage() {
               )}
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Descrição *</label>
-                <input
+                <label htmlFor="financeiro-descricao" className="block text-sm font-medium text-slate-700 mb-1">Descrição *</label>
+                <input id="financeiro-descricao"
                   type="text"
                   required
                   value={descricao}
@@ -454,10 +463,10 @@ export default function FinanceiroPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="financeiro-valor-r" className="block text-sm font-medium text-slate-700 mb-1">
                     Valor (R$) *
                   </label>
-                  <input
+                  <input id="financeiro-valor-r"
                     type="number"
                     step="0.01"
                     required
@@ -469,8 +478,8 @@ export default function FinanceiroPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Data</label>
-                  <input
+                  <label htmlFor="financeiro-data" className="block text-sm font-medium text-slate-700 mb-1">Data</label>
+                  <input id="financeiro-data"
                     type="date"
                     required
                     value={dataVencimento}
@@ -482,8 +491,8 @@ export default function FinanceiroPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
-                  <select
+                  <label htmlFor="financeiro-categoria" className="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+                  <select id="financeiro-categoria"
                     value={categoria}
                     onChange={(e) => setCategoria(e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -509,10 +518,10 @@ export default function FinanceiroPage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label htmlFor="financeiro-forma-de-pagamento" className="block text-sm font-medium text-slate-700 mb-1">
                     Forma de Pagamento
                   </label>
-                  <select
+                  <select id="financeiro-forma-de-pagamento"
                     value={formaPagamento}
                     onChange={(e) => setFormaPagamento(e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -527,8 +536,8 @@ export default function FinanceiroPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
-                <select
+                <label htmlFor="financeiro-status" className="block text-sm font-medium text-slate-700 mb-1">Status</label>
+                <select id="financeiro-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as 'PAGO' | 'PENDENTE')}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
@@ -557,7 +566,7 @@ export default function FinanceiroPage() {
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

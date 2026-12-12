@@ -6,6 +6,8 @@ import { ESPECIALIDADE_OUTROS, ehProcedimentoFixo } from '@/lib/procedimentos';
 import { useCatalogoProcedimentos } from '@/lib/useCatalogoProcedimentos';
 import { renomearProcedimento } from '@/lib/renomearProcedimento';
 import { Search, Save, CheckCircle2, DollarSign, Plus, Trash2, X, Pencil, Check } from 'lucide-react';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Carregando } from '@/components/ui/Carregando';
 
 const NOVA_ESPECIALIDADE = '__nova__';
 
@@ -53,7 +55,7 @@ export default function TabelaPrecosPage() {
 
     if (error) {
       setSalvandoItem(null);
-      alert('Erro ao salvar preço: ' + error.message);
+      avisar.erro('Erro ao salvar preço: ' + error.message);
       return;
     }
 
@@ -123,12 +125,12 @@ export default function TabelaPrecosPage() {
     const { antigo } = renomeando;
     const novo = renomeando.novo.trim().replace(/\s+/g, ' ');
 
-    if (!novo) return alert('Informe o novo nome.');
+    if (!novo) return avisar.info('Informe o novo nome.');
     if (novo === antigo) return setRenomeando(null);
     const existente = catalogo
       .flatMap((g) => g.itens)
       .find((item) => item !== antigo && item.toLowerCase() === novo.toLowerCase());
-    if (existente) return alert(`"${existente}" já está na tabela.`);
+    if (existente) return avisar.info(`"${existente}" já está na tabela.`);
 
     setSalvandoNome(true);
     try {
@@ -152,24 +154,25 @@ export default function TabelaPrecosPage() {
       setTimeout(() => setAviso(null), 6000);
     } catch (e) {
       await recarregar();
-      alert('Não foi possível renomear. ' + (e instanceof Error ? e.message : ''));
+      avisar.erro('Não foi possível renomear. ' + (e instanceof Error ? e.message : ''));
     } finally {
       setSalvandoNome(false);
     }
   }
 
   async function removerProcedimento(procedimento: string) {
-    const confirmar = window.confirm(
-      `Remover "${procedimento}" da tabela?\n\nOs procedimentos já lançados nos prontuários não são alterados.`
+    const confirmou = await confirmar(
+      `Remover "${procedimento}" da tabela?\n\nOs procedimentos já lançados nos prontuários não são alterados.`,
+      { perigo: true }
     );
-    if (!confirmar) return;
+    if (!confirmou) return;
 
     const { error } = await supabase
       .from('procedimentos_valores')
       .delete()
       .eq('procedimento', procedimento);
     if (error) {
-      alert('Erro ao remover: ' + error.message);
+      avisar.erro('Erro ao remover: ' + error.message);
       return;
     }
     await recarregar();
@@ -239,8 +242,8 @@ export default function TabelaPrecosPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-6">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Nome do procedimento</label>
-              <input
+              <label htmlFor="tabelaprecos-nome-do-procedimento" className="block text-xs font-bold text-slate-700 mb-1">Nome do procedimento</label>
+              <input id="tabelaprecos-nome-do-procedimento"
                 type="text"
                 autoFocus
                 value={novoNome}
@@ -250,8 +253,8 @@ export default function TabelaPrecosPage() {
               />
             </div>
             <div className="sm:col-span-4">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Especialidade</label>
-              <select
+              <label htmlFor="tabelaprecos-especialidade" className="block text-xs font-bold text-slate-700 mb-1">Especialidade</label>
+              <select id="tabelaprecos-especialidade"
                 value={novaEspecialidade}
                 onChange={(e) => setNovaEspecialidade(e.target.value)}
                 className={`${campo} bg-white`}
@@ -265,8 +268,8 @@ export default function TabelaPrecosPage() {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Valor (R$)</label>
-              <input
+              <label htmlFor="tabelaprecos-valor-r" className="block text-xs font-bold text-slate-700 mb-1">Valor (R$)</label>
+              <input id="tabelaprecos-valor-r"
                 type="text"
                 inputMode="decimal"
                 value={novoValor}
@@ -277,8 +280,8 @@ export default function TabelaPrecosPage() {
             </div>
             {novaEspecialidade === NOVA_ESPECIALIDADE && (
               <div className="sm:col-span-6 sm:col-start-7">
-                <label className="block text-xs font-bold text-slate-700 mb-1">Nome da nova especialidade</label>
-                <input
+                <label htmlFor="tabelaprecos-nome-da-nova-especialidade" className="block text-xs font-bold text-slate-700 mb-1">Nome da nova especialidade</label>
+                <input id="tabelaprecos-nome-da-nova-especialidade"
                   type="text"
                   value={especialidadeDigitada}
                   onChange={(e) => setEspecialidadeDigitada(e.target.value)}
@@ -313,9 +316,7 @@ export default function TabelaPrecosPage() {
       )}
 
       {carregando ? (
-        <div className="bg-white p-10 rounded-xl border border-slate-200 text-center text-sm text-slate-400">
-          Carregando tabela de preços...
-        </div>
+        <Carregando texto="Carregando tabela de preços..." className="bg-white p-10 rounded-xl border border-slate-200 text-center text-sm text-slate-400" />
       ) : (
         <div className="space-y-6">
           {catalogo.map((grupo) => {

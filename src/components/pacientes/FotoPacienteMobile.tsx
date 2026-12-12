@@ -6,6 +6,7 @@ import { clinicaAtualId } from '@/lib/clinica';
 import { comprimirImagem } from '@/lib/comprimirImagem';
 import { ImgPrivada } from '@/components/ArquivoPrivado';
 import { useRecorteFoto } from '@/components/RecorteFoto';
+import { avisar } from '@/lib/avisos';
 
 interface FotoPacienteProps {
   pacienteId: string;
@@ -71,11 +72,11 @@ export function FotoPacienteMobile({
       }
 
       onFotoAtualizada(novaUrl);
-      alert('Foto atualizada no prontuário!');
+      avisar.sucesso('Foto atualizada no prontuário!');
     } catch (erro: unknown) {
       const mensagem = erro instanceof Error ? erro.message : 'Erro desconhecido';
       console.error('Erro ao salvar foto:', erro);
-      alert('Erro ao salvar a foto: ' + mensagem);
+      avisar.erro('Erro ao salvar a foto: ' + mensagem);
     } finally {
       setEnviando(false);
     }

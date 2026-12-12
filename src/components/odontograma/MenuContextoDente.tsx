@@ -21,6 +21,10 @@ interface MenuContextoDenteProps {
   onMarcarAusente: (numero: number) => void;
   onRestaurar: (numero: number) => void;
   onTrocarDenticao: (permNumero: number, tipo: 'PERMANENTE' | 'DECIDUA') => void;
+  /** Há posições trocadas à mão (decíduo/permanente) neste paciente. */
+  temTrocasDeDenticao?: boolean;
+  /** Desfaz todas as trocas feitas à mão e volta à dentição pela idade. */
+  onRestaurarDenticaoPadrao?: () => void;
 }
 
 /**
@@ -33,6 +37,8 @@ export function MenuContextoDente({
   onMarcarAusente,
   onRestaurar,
   onTrocarDenticao,
+  temTrocasDeDenticao = false,
+  onRestaurarDenticaoPadrao,
 }: MenuContextoDenteProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -131,6 +137,12 @@ export function MenuContextoDente({
             {ehDeciduo ? 'Trocar para permanente nesta posição' : 'Trocar para decíduo nesta posição'}
           </button>
         </>
+      )}
+
+      {temTrocasDeDenticao && onRestaurarDenticaoPadrao && (
+        <button type="button" role="menuitem" className={item} onClick={() => executar(onRestaurarDenticaoPadrao)}>
+          <RotateCcw className="w-[18px] h-[18px] text-slate-500" /> Restaurar dentição padrão (todas as posições)
+        </button>
       )}
     </div>
   );

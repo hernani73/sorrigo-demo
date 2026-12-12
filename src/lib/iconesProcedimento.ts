@@ -3,6 +3,8 @@
  * no prontuário: fórceps para extração, aparelho para ortodontia etc.
  * Funciona também com procedimentos criados pela clínica, pelas palavras do nome.
  */
+import { semAcento } from '@/lib/formatar';
+
 export type TipoIconeProcedimento =
   | 'ortodontia'
   | 'extracao'
@@ -45,37 +47,13 @@ const REGRAS: [TipoIconeProcedimento, string[]][] = [
   ['consulta', ['consulta', 'avaliacao', 'revisao', 'exame', 'urgencia', 'check-up', 'teste', 'orientacao', 'atendimento', 'sedacao', 'estomat', 'candid', 'rastreamento', 'mucosa']],
 ];
 
-function normalizar(texto: string): string {
-  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
 export function tipoIconeProcedimento(nome: string | null | undefined): TipoIconeProcedimento {
-  const n = normalizar(nome ?? '');
+  const n = semAcento(nome ?? '');
   for (const [tipo, palavras] of REGRAS) {
     if (palavras.some((p) => n.includes(p))) return tipo;
   }
   return 'geral';
 }
-
-/** Atalhos da barra de procedimentos (como a barra de ícones do EasyDental). */
-export const ATALHOS_PROCEDIMENTO: { tipo: TipoIconeProcedimento; rotulo: string }[] = [
-  { tipo: 'consulta', rotulo: 'Consulta e avaliação' },
-  { tipo: 'prevencao', rotulo: 'Prevenção e limpeza' },
-  { tipo: 'restauracao', rotulo: 'Restauração' },
-  { tipo: 'canal', rotulo: 'Canal (endodontia)' },
-  { tipo: 'extracao', rotulo: 'Extração' },
-  { tipo: 'periodontia', rotulo: 'Periodontia (gengiva)' },
-  { tipo: 'coroa', rotulo: 'Coroa e prótese fixa' },
-  { tipo: 'removivel', rotulo: 'Prótese removível' },
-  { tipo: 'implante', rotulo: 'Implante' },
-  { tipo: 'ortodontia', rotulo: 'Ortodontia (aparelho)' },
-  { tipo: 'clareamento', rotulo: 'Clareamento' },
-  { tipo: 'radiologia', rotulo: 'Radiografia e documentação' },
-  { tipo: 'cirurgia', rotulo: 'Cirurgia' },
-  { tipo: 'placa', rotulo: 'Placa, DTM e bruxismo' },
-  { tipo: 'laser', rotulo: 'Laserterapia' },
-  { tipo: 'hof', rotulo: 'Harmonização orofacial' },
-];
 
 /** Ícone de cada categoria (especialidade) do catálogo, como a barra de categorias do EasyDental. */
 const TIPO_POR_ESPECIALIDADE: Record<string, TipoIconeProcedimento> = {

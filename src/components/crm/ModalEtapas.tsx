@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { CORES_ETAPA, type EtapaCrm, type TipoEtapa } from '@/lib/crm';
+import { Modal } from '@/components/ui/Modal';
 
 type Linha = Omit<EtapaCrm, 'id'> & { id?: string };
 
@@ -82,7 +83,7 @@ export function ModalEtapas({ etapas, contagem, onFechar, onSalvo }: ModalEtapas
   }
 
   return (
-    <div onClick={onFechar} className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+    <Modal onFechar={onFechar} rotulo="Etapas do funil" onClick={onFechar} className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
       <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-2xl text-xs">
         <div className="bg-marca-600 text-white px-4 py-2.5 flex items-center justify-between rounded-t-xl">
           <span className="font-bold text-sm">Etapas do funil</span>
@@ -149,6 +150,6 @@ export function ModalEtapas({ etapas, contagem, onFechar, onSalvo }: ModalEtapas
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

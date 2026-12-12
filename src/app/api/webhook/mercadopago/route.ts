@@ -1,6 +1,7 @@
+import { avisarSuporte } from '@/lib/aviso-suporte';
 import { NextResponse } from 'next/server';
 import { supabaseServidor } from '@/lib/supabase-servidor';
-import { buscarAssinatura, statusClinicaParaPreapproval, validarAssinaturaWebhook } from '@/lib/mercadopago';
+import { buscarAssinatura, planoDoPreapproval, statusClinicaParaPreapproval, validarAssinaturaWebhook } from '@/lib/mercadopago';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,10 @@ export async function POST(request: Request) {
   }
 
   if (!validarAssinaturaWebhook(request, dataId)) {
+    await avisarSuporte('aviso do Mercado Pago recusado (assinatura secreta)', {
+      'Id no Mercado Pago': dataId,
+      Motivo: 'x-signature não confere com MERCADOPAGO_WEBHOOK_SECRET na Vercel',
+    });
     return NextResponse.json({ erro: 'assinatura inválida' }, { status: 401 });
   }
 
@@ -41,17 +46,22 @@ export async function POST(request: Request) {
   const supabase = supabaseServidor();
   if (!supabase) return NextResponse.json({ erro: 'servidor mal configurado' }, { status: 500 });
 
-  const { error } = await supabase
-    .from('clinicas')
-    .update({
-      status: novoStatus,
-      mp_preapproval_id: preapproval.id,
-      mp_payer_id: preapproval.payer_id ? String(preapproval.payer_id) : null,
-    })
-    .eq('id', clinicaId);
+  const atualizacao: Record<string, string | null> = {
+    status: novoStatus,
+    mp_preapproval_id: preapproval.id,
+    mp_payer_id: preapproval.payer_id ? String(preapproval.payer_id) : null,
+  };
+  // O plano vem do valor que o Mercado Pago confirmou, só com a cobrança ativa.
+  const plano = novoStatus === 'ativa' ? planoDoPreapproval(preapproval) : null;
+  if (plano) atualizacao.plano = plano;
+
+  const { error } = await supabase.from('clinicas').update(atualizacao).eq('id', clinicaId);
 
   if (error) {
     console.error('webhook mercadopago: erro ao atualizar clínica', error);
+    await avisarSuporte('pagamento confirmado, mas a clínica não foi atualizada', {
+      Clínica: clinicaId, 'Id no Mercado Pago': preapproval.id, 'Status MP': preapproval.status,
+    });
     return NextResponse.json({ erro: 'erro ao atualizar clínica' }, { status: 500 });
   }
 

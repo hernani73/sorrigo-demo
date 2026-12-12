@@ -15,6 +15,9 @@ import {
 } from '@/lib/autorizacoes';
 import type { Paciente } from '@/types/database';
 import { AlertTriangle, ExternalLink, FileCheck2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { avisar, confirmar } from '@/lib/avisos';
+import { Modal } from '@/components/ui/Modal';
+import { Carregando } from '@/components/ui/Carregando';
 
 interface Autorizacao {
   id: string;
@@ -138,7 +141,7 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
       : await supabase.from('autorizacoes_convenio').insert(payload);
     setSalvando(false);
     if (error) {
-      alert('Erro ao salvar autorização: ' + error.message);
+      avisar.erro('Erro ao salvar autorização: ' + error.message);
       return;
     }
     setForm(null);
@@ -146,10 +149,10 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
   }
 
   async function excluir(a: Autorizacao) {
-    if (!confirm('Excluir esta solicitação de autorização?')) return;
+    if (!await confirmar('Excluir esta solicitação de autorização?', { perigo: true })) return;
     const { error } = await supabase.from('autorizacoes_convenio').delete().eq('id', a.id);
     if (error) {
-      alert('Erro ao excluir: ' + error.message);
+      avisar.erro('Erro ao excluir: ' + error.message);
       return;
     }
     recarregar();
@@ -196,7 +199,7 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
       )}
 
       {carregando ? (
-        <div className="text-sm text-slate-500">Carregando...</div>
+        <Carregando texto="Carregando..." className="text-sm text-slate-500" />
       ) : itens.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           Nenhuma solicitação de autorização para este paciente.
@@ -286,7 +289,7 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
       )}
 
       {form && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
+        <Modal onFechar={() => setForm(null)} rotulo="Solicitação de autorização" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={salvar}
             className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-white p-5 space-y-3"
@@ -298,8 +301,8 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
               </button>
             </div>
             <div>
-              <label className={labelCls}>Convênio</label>
-              <select
+              <label htmlFor="abaautorizacoes-convenio" className={labelCls}>Convênio</label>
+              <select id="abaautorizacoes-convenio"
                 className={inputCls}
                 value={form.convenio_id ?? ''}
                 onChange={(e) => setForm({ ...form, convenio_id: e.target.value || null })}
@@ -313,8 +316,8 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Procedimentos *</label>
-              <textarea
+              <label htmlFor="abaautorizacoes-procedimentos" className={labelCls}>Procedimentos *</label>
+              <textarea id="abaautorizacoes-procedimentos"
                 required
                 rows={2}
                 className={inputCls}
@@ -324,8 +327,8 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
               />
             </div>
             <div>
-              <label className={labelCls}>Dentes / regiões</label>
-              <input className={inputCls} value={form.dentes ?? ''} onChange={(e) => setForm({ ...form, dentes: e.target.value })} />
+              <label htmlFor="abaautorizacoes-dentes-regioes" className={labelCls}>Dentes / regiões</label>
+              <input id="abaautorizacoes-dentes-regioes" className={inputCls} value={form.dentes ?? ''} onChange={(e) => setForm({ ...form, dentes: e.target.value })} />
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               <label className="inline-flex items-center gap-2 text-xs text-slate-700">
@@ -343,8 +346,8 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className={labelCls}>Situação</label>
-                <select
+                <label htmlFor="abaautorizacoes-situacao" className={labelCls}>Situação</label>
+                <select id="abaautorizacoes-situacao"
                   className={inputCls}
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value as StatusAutorizacao })}
@@ -355,8 +358,8 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
                 </select>
               </div>
               <div>
-                <label className={labelCls}>Data da solicitação</label>
-                <input
+                <label htmlFor="abaautorizacoes-data-da-solicitacao" className={labelCls}>Data da solicitação</label>
+                <input id="abaautorizacoes-data-da-solicitacao"
                   type="date"
                   className={inputCls}
                   value={form.solicitada_em ?? ''}
@@ -364,12 +367,12 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
                 />
               </div>
               <div>
-                <label className={labelCls}>Senha / protocolo</label>
-                <input className={inputCls} value={form.senha ?? ''} onChange={(e) => setForm({ ...form, senha: e.target.value })} />
+                <label htmlFor="abaautorizacoes-senha-protocolo" className={labelCls}>Senha / protocolo</label>
+                <input id="abaautorizacoes-senha-protocolo" className={inputCls} value={form.senha ?? ''} onChange={(e) => setForm({ ...form, senha: e.target.value })} />
               </div>
               <div className="col-span-2">
-                <label className={labelCls}>Validade da autorização</label>
-                <input
+                <label htmlFor="abaautorizacoes-validade-da-autorizacao" className={labelCls}>Validade da autorização</label>
+                <input id="abaautorizacoes-validade-da-autorizacao"
                   type="date"
                   className={inputCls}
                   value={form.validade ?? ''}
@@ -378,8 +381,8 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
               </div>
             </div>
             <div>
-              <label className={labelCls}>Observações (motivo de negativa, procedimentos liberados em parte...)</label>
-              <textarea
+              <label htmlFor="abaautorizacoes-observacoes-motivo-de-negativa-procedime" className={labelCls}>Observações (motivo de negativa, procedimentos liberados em parte...)</label>
+              <textarea id="abaautorizacoes-observacoes-motivo-de-negativa-procedime"
                 rows={2}
                 className={inputCls}
                 value={form.observacoes ?? ''}
@@ -394,7 +397,7 @@ export function AbaAutorizacoes({ paciente }: { paciente: Paciente }) {
               {salvando ? 'Salvando...' : 'Salvar'}
             </button>
           </form>
-        </div>
+        </Modal>
       )}
     </div>
   );

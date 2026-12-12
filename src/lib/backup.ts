@@ -87,7 +87,7 @@ export async function linhasDaClinica(
   }
 }
 
-async function listarPasta(
+export async function listarPasta(
   supabase: SupabaseClient,
   bucket: string,
   pasta: string,

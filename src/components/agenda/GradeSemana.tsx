@@ -3,16 +3,22 @@
 import type { PointerEvent, ReactNode } from 'react';
 import { BellRing, Plus } from 'lucide-react';
 import { AlcaRedimensionar } from './AlcaRedimensionar';
+import { BlocoPosicionado } from './BlocoPosicionado';
 import {
   type Agendamento,
   HORARIOS_GRADE,
   ROTULO_STATUS_AGENDAMENTO,
+  distribuirColunas,
   formatarDataISO,
   horaParaMinutos,
+  linhaOcupada,
   minutosParaHora,
   ocupaHorario,
-  ultimaLinhaDaGrade,
+  posicaoNaGrade,
 } from '@/lib/agenda';
+
+/** Altura (px) de cada linha de 30 minutos na semana. */
+const ALTURA_LINHA = 44;
 
 const NOMES_DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -40,43 +46,89 @@ function CartaoCompacto({
   item,
   onAbrir,
   alca,
+  onArrastar,
+  arrastando,
 }: {
   item: Agendamento;
   onAbrir: () => void;
   alca?: ReactNode;
+  onArrastar?: (item: Agendamento, e: PointerEvent<HTMLElement>) => void;
+  arrastando?: boolean;
 }) {
   const compromisso = ehCompromisso(item);
   const desmarcado = item.status === 'DESMARCADO';
   const horaFim = minutosParaHora(horaParaMinutos(item.hora_inicio) + (item.duracao_minutos || 30));
   const procedimento = item.procedimento.replace('COMPROMISSO • ', '');
-  const situacao =
-    item.status === 'CONFIRMADO' ? '✓ ' : item.status === 'FALTOU' ? '✕ ' : '';
+  const situacao = compromisso ? 'Compromisso' : ROTULO_STATUS_AGENDAMENTO[item.status];
+  const corStatus = compromisso
+    ? 'bg-slate-700'
+    : {
+        AGENDADO: 'bg-marca-600',
+        CONFIRMADO: 'bg-emerald-700',
+        ATENDIDO: 'bg-sky-700',
+        FALTOU: 'bg-rose-700',
+        DESMARCADO: 'bg-slate-500',
+      }[item.status];
+  const bordaStatus = compromisso
+    ? 'border-l-slate-700'
+    : {
+        AGENDADO: 'border-l-marca-600',
+        CONFIRMADO: 'border-l-emerald-700',
+        ATENDIDO: 'border-l-sky-700',
+        FALTOU: 'border-l-rose-700',
+        DESMARCADO: 'border-l-slate-500',
+      }[item.status];
+  const detalhes = [
+    `${item.hora_inicio.slice(0, 5)}–${horaFim} · ${item.duracao_minutos} min`,
+    `${compromisso ? 'Compromisso' : 'Paciente'}: ${item.paciente_nome}`,
+    `Serviço: ${procedimento}`,
+    `Profissional: ${item.prestador}`,
+    `Unidade: ${item.unidade}`,
+    `Situação: ${situacao}`,
+    'Clique para abrir o dia. Arraste (ou segure no celular) para mover.',
+  ].join('\n');
   return (
     <button
       type="button"
+      onPointerDown={onArrastar ? (e) => onArrastar(item, e) : undefined}
       onClick={(e) => {
         e.stopPropagation();
         onAbrir();
       }}
-      title={`${item.hora_inicio.slice(0, 5)}–${horaFim} ${item.paciente_nome}\n${procedimento} (${item.duracao_minutos} min)\n${item.prestador} · ${item.unidade}\n${compromisso ? 'Compromisso' : ROTULO_STATUS_AGENDAMENTO[item.status]}\nClique para abrir o dia.`}
+      aria-label={detalhes.replace(/\n/g, '. ')}
       style={{ backgroundColor: desmarcado ? '#f1f5f9' : item.cor || '#fef08a' }}
-      className={`relative group/alca w-full text-left rounded px-1.5 py-1 border text-[13px] leading-tight text-slate-900 hover:brightness-95 ${
-        compromisso
-          ? 'border-l-4 border-l-slate-700 border-black/15'
-          : desmarcado
-            ? 'border-dashed border-rose-300 opacity-70'
-            : 'border-black/10'
+      className={`relative group/alca group/tooltip z-0 w-full text-left rounded-lg px-1.5 py-0.5 border-l-4 border text-[13px] leading-tight text-slate-900 hover:brightness-95 hover:z-30 focus-visible:z-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-marca-700 h-full select-none [-webkit-touch-callout:none] ${bordaStatus} ${
+        arrastando ? 'opacity-40' : ''
+      } ${
+        desmarcado ? 'border-dashed border-rose-300 opacity-70' : 'border-black/10'
       }`}
     >
-      <div className={`flex items-center gap-1 font-bold truncate ${desmarcado ? 'line-through' : ''}`}>
-        {compromisso && <BellRing size={13} className="shrink-0" />}
-        <span className="shrink-0">{item.hora_inicio.slice(0, 5)}</span>
-        <span className="truncate">
-          {situacao}
+      <div className="flex w-full min-w-0 flex-col gap-px overflow-hidden">
+        <div className={`min-w-0 break-words text-[10px] font-bold leading-3 ${desmarcado ? 'line-through' : 'text-slate-900'}`}>
           {item.paciente_nome}
-        </span>
+        </div>
+        <div className="flex min-w-0 items-center gap-1 text-[9px] leading-[10px] text-slate-700">
+          <span className="shrink-0 font-semibold tabular-nums">{item.hora_inicio.slice(0, 5)}</span>
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${corStatus}`} />
+          {compromisso && <BellRing size={11} className="shrink-0 text-slate-700" />}
+          <span className="min-w-0 truncate">{situacao}</span>
+        </div>
       </div>
-      <div className="truncate text-slate-700">{procedimento}</div>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-60 max-w-[calc(100vw-2rem)] whitespace-normal rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-left text-xs leading-5 text-white shadow-xl group-hover/tooltip:block group-focus-visible/tooltip:block"
+      >
+        <span className="block font-bold">{item.paciente_nome}</span>
+        <span className="block text-slate-200">
+          {item.hora_inicio.slice(0, 5)}–{horaFim} · {item.duracao_minutos} min
+        </span>
+        <span className="block break-words">{procedimento}</span>
+        <span className="block break-words text-slate-200">{item.prestador} · {item.unidade}</span>
+        <span className="mt-1 inline-flex items-center gap-1.5 font-semibold">
+          <span className={`h-1.5 w-1.5 rounded-full ${corStatus}`} />
+          {situacao}
+        </span>
+      </span>
       {alca}
     </button>
   );
@@ -91,6 +143,11 @@ interface GradeSemanaProps {
   /** Começa a arrastar a borda de baixo do agendamento (mudar a duração). */
   onRedimensionar?: (item: Agendamento, e: PointerEvent) => void;
   arrastandoId?: string | null;
+  /** Começa a arrastar o agendamento para outro horário ou dia. */
+  onMover?: (item: Agendamento, e: PointerEvent<HTMLElement>) => void;
+  moverArrastandoId?: string | null;
+  /** Modo "colar cópia": clicar também em horário ocupado serve de destino. */
+  modoCopia?: boolean;
 }
 
 /** Semana de segunda a domingo lado a lado, com agendamentos e compromissos. */
@@ -101,6 +158,9 @@ export function GradeSemana({
   onNovoHorario,
   onRedimensionar,
   arrastandoId,
+  onMover,
+  moverArrastandoId,
+  modoCopia,
 }: GradeSemanaProps) {
   const dias = diasDaSemana(dataSelecionada);
   const hojeISO = formatarDataISO(new Date());
@@ -111,24 +171,6 @@ export function GradeSemana({
     const lista = porDia.get(ag.data) ?? [];
     lista.push(ag);
     porDia.set(ag.data, lista);
-  }
-
-  // Agendamentos fora da grade (antes das 08:00 ou depois das 19:30) entram no primeiro/último horário.
-  const primeira = horaParaMinutos(HORARIOS_GRADE[0]);
-  const ultima = horaParaMinutos(HORARIOS_GRADE[HORARIOS_GRADE.length - 1]);
-  function horarioDaGrade(ag: Agendamento): string {
-    const m = horaParaMinutos(ag.hora_inicio);
-    if (m <= primeira) return HORARIOS_GRADE[0];
-    if (m >= ultima) return HORARIOS_GRADE[HORARIOS_GRADE.length - 1];
-    return minutosParaHora(m - (m % 30));
-  }
-
-  // A alça fica na linha onde o agendamento termina; desmarcados não ocupam a grade.
-  function alcaSeTermina(ag: Agendamento, hora: string): ReactNode {
-    if (!onRedimensionar || !ocupaHorario(ag) || ultimaLinhaDaGrade(ag) !== hora) return null;
-    return (
-      <AlcaRedimensionar onPointerDown={(e) => onRedimensionar(ag, e)} ativa={arrastandoId === ag.id} />
-    );
   }
 
   const colunas = 'grid grid-cols-[3.5rem_repeat(7,minmax(7.5rem,1fr))]';
@@ -174,58 +216,32 @@ export function GradeSemana({
           })}
         </div>
 
-        {HORARIOS_GRADE.map((hora) => {
-          const minAtual = horaParaMinutos(hora);
-          return (
-            <div key={hora} className={`${colunas} border-b border-slate-200 min-h-[40px]`}>
+        <div className="relative" style={{ height: HORARIOS_GRADE.length * ALTURA_LINHA }}>
+          {HORARIOS_GRADE.map((hora) => (
+            <div
+              key={hora}
+              className={`${colunas} border-b border-slate-200`}
+              style={{ height: ALTURA_LINHA }}
+            >
               <div className="border-r border-slate-200 bg-slate-50/60 px-1.5 py-2 text-right text-[13px] font-semibold text-slate-500">
                 {hora}
               </div>
               {dias.map((dia) => {
                 const iso = formatarDataISO(dia);
-                const itens = porDia.get(iso) ?? [];
-                const iniciando = itens.filter((ag) => horarioDaGrade(ag) === hora);
-                const emAndamento = itens.filter((ag) => {
-                  if (!ocupaHorario(ag)) return false;
-                  const inicio = horaParaMinutos(ag.hora_inicio);
-                  const fim = inicio + (ag.duracao_minutos || 30);
-                  return minAtual > inicio && minAtual < fim && horarioDaGrade(ag) !== hora;
-                });
-                const ocupado = iniciando.some(ocupaHorario) || emAndamento.length > 0;
+                const ocupado = (porDia.get(iso) ?? []).some((ag) => linhaOcupada(ag, hora));
                 return (
                   <div
                     key={iso}
                     data-linha-hora={hora}
                     data-linha-data={iso}
                     onClick={() => {
-                      if (!ocupado) onNovoHorario(dia, hora);
+                      if (modoCopia || !ocupado) onNovoHorario(dia, hora);
                     }}
-                    className={`group border-r border-slate-200 p-0.5 flex flex-col gap-0.5 ${
+                    className={`group border-r border-slate-200 p-0.5 ${
                       ocupado ? '' : 'cursor-pointer hover:bg-marca-50/60'
                     }`}
                   >
-                    {iniciando.map((item) => (
-                      <CartaoCompacto
-                        key={item.id}
-                        item={item}
-                        onAbrir={() => onAbrirDia(dia)}
-                        alca={alcaSeTermina(item, hora)}
-                      />
-                    ))}
-                    {emAndamento.map((item) => (
-                      <div
-                        key={`${item.id}-${hora}`}
-                        style={{ backgroundColor: item.cor || '#fef08a' }}
-                        title={`Continuação: ${item.paciente_nome}`}
-                        className={`relative group/alca rounded px-1.5 py-0.5 opacity-60 text-[12px] text-slate-800 truncate border border-dashed ${
-                          ehCompromisso(item) ? 'border-l-4 border-l-slate-700 border-black/20' : 'border-black/15'
-                        }`}
-                      >
-                        ↳ {item.paciente_nome}
-                        {alcaSeTermina(item, hora)}
-                      </div>
-                    ))}
-                    {!ocupado && iniciando.length === 0 && (
+                    {!ocupado && (
                       <span className="opacity-0 group-hover:opacity-100 text-[12px] text-marca-600 px-1 py-1 flex items-center gap-0.5">
                         <Plus size={14} /> {hora}
                       </span>
@@ -234,8 +250,52 @@ export function GradeSemana({
                 );
               })}
             </div>
-          );
-        })}
+          ))}
+
+          {/* Camada dos blocos: cada agendamento é um bloco só, com a altura da sua duração. */}
+          <div className={`${colunas} absolute inset-0 pointer-events-none`}>
+            <div />
+            {dias.map((dia) => {
+              const iso = formatarDataISO(dia);
+              const itens = porDia.get(iso) ?? [];
+              const colunasDoDia = distribuirColunas(itens);
+              return (
+                <div key={iso} className="relative">
+                  {itens.map((item) => {
+                    const { topo, linhas } = posicaoNaGrade(item);
+                    const pos = colunasDoDia.get(item.id) ?? { coluna: 0, colunas: 1 };
+                    return (
+                      <BlocoPosicionado
+                        key={item.id}
+                        id={item.id}
+                        topo={topo * ALTURA_LINHA}
+                        altura={linhas * ALTURA_LINHA}
+                        coluna={pos.coluna}
+                        colunas={pos.colunas}
+                        alca={
+                          onRedimensionar && ocupaHorario(item) ? (
+                            <AlcaRedimensionar
+                              onPointerDown={(e) => onRedimensionar(item, e)}
+                              ativa={arrastandoId === item.id}
+                              mostrarDica={false}
+                            />
+                          ) : null
+                        }
+                      >
+                        <CartaoCompacto
+                          item={item}
+                          onAbrir={() => onAbrirDia(dia)}
+                          onArrastar={onMover}
+                          arrastando={moverArrastandoId === item.id}
+                        />
+                      </BlocoPosicionado>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

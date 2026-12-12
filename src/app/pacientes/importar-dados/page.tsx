@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import * as XLSX from 'xlsx';
 import { supabase, buscarTodos } from '@/lib/supabase';
 import {
   ArrowLeft,
@@ -12,6 +11,7 @@ import {
   AlertTriangle,
   RefreshCw,
 } from 'lucide-react';
+import { avisar } from '@/lib/avisos';
 
 interface RegistroImportado {
   paciente_id: string | null;
@@ -130,6 +130,8 @@ export default function ImportarProntuariosPage() {
 
     try {
       const buffer = await file.arrayBuffer();
+      // Biblioteca de planilhas carregada só agora, ao abrir o arquivo (~150 KB a menos na tela).
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
       const primeiraAba = workbook.SheetNames.at(0);
       if (!primeiraAba) {
@@ -240,7 +242,7 @@ export default function ImportarProntuariosPage() {
       setRegistros(extraidos);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Formato inválido';
-      alert('Erro ao ler arquivo: ' + msg);
+      avisar.erro('Erro ao ler arquivo: ' + msg);
     } finally {
       setProcessando(false);
     }
@@ -266,7 +268,7 @@ export default function ImportarProntuariosPage() {
       const lote = payload.slice(i, i + tamanhoLote);
       const { error } = await supabase.from('odontograma_registros').insert(lote);
       if (error) {
-        alert('Erro ao salvar prontuários: ' + error.message);
+        avisar.erro('Erro ao salvar prontuários: ' + error.message);
         setImportando(false);
         return;
       }
@@ -284,7 +286,7 @@ export default function ImportarProntuariosPage() {
       (r) => r.selecionado && r.paciente_id && r.data_efetiva_iso
     );
     if (validos.length === 0) {
-      alert('Nenhuma data válida encontrada na planilha para atualizar.');
+      avisar.info('Nenhuma data válida encontrada na planilha para atualizar.');
       return;
     }
 

@@ -4,18 +4,24 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { ExameIdoc } from '@/types/database';
-import { NegatoscopioModal } from '@/components/NegatoscopioModal';
-import { Visualizador3D } from '@/components/exames/Visualizador3D';
 import { ehArquivoModelo3D } from '@/lib/modelo3d';
 import { Box, Search, ExternalLink, Eye, User } from 'lucide-react';
+import { dataBR } from '@/lib/formatar';
+import { Carregando } from '@/components/ui/Carregando';
+import dynamic from 'next/dynamic';
+
+const EstudioImagem = dynamic(() => import('@/components/imagens/EstudioImagem').then((m) => m.EstudioImagem));
+const Visualizador3D = dynamic(() => import('@/components/exames/Visualizador3D').then((m) => m.Visualizador3D));
 
 export default function CentralIdocPage() {
   const [exames, setExames] = useState<ExameIdoc[]>([]);
   const [busca, setBusca] = useState('');
   const [filtroTipo, setFiltroTipo] = useState('TODOS');
   const [loading, setLoading] = useState(true);
+  // Incrementa para recarregar a lista (ex.: depois de salvar uma imagem editada).
+  const [versao, setVersao] = useState(0);
 
-  // Exame aberto no Negatoscópio (modal em tela cheia)
+  // Exame aberto no Estúdio de Imagem (modal em tela cheia)
   const [exameAberto, setExameAberto] = useState<ExameIdoc | null>(null);
 
   useEffect(() => {
@@ -57,7 +63,7 @@ export default function CentralIdocPage() {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [versao]);
 
   const examesFiltrados = exames.filter((ex) => {
     const termo = busca.toLowerCase();
@@ -73,7 +79,7 @@ export default function CentralIdocPage() {
       {/* Cabeçalho */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Central de Exames & iDoc</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Central de Imagens & iDoc</h1>
           <p className="text-sm text-slate-600">
             Todas as radiografias, tomografias e links do portal iDoc da clínica em um só lugar
           </p>
@@ -119,10 +125,10 @@ export default function CentralIdocPage() {
       {/* Lista de Todos os Exames */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-600">Carregando banco de imagens...</div>
+          <Carregando texto="Carregando banco de imagens..." className="p-8 text-center text-slate-600" />
         ) : examesFiltrados.length === 0 ? (
           <div className="p-10 text-center text-slate-600">
-            Nenhum exame encontrado. Adicione exames dentro da aba <strong>Exames (iDoc)</strong> no
+            Nenhuma imagem encontrada. Adicione imagens dentro da aba <strong>Imagens (iDoc)</strong> no
             prontuário de cada paciente.
           </div>
         ) : (
@@ -142,7 +148,7 @@ export default function CentralIdocPage() {
                         Dente {exame.dente_relacionado}
                       </span>
                     )}
-                    <span className="text-xs font-medium text-slate-600">{exame.data_exame}</span>
+                    <span className="text-xs font-medium text-slate-600">{dataBR(exame.data_exame)}</span>
                   </div>
 
                   <div className="font-bold text-slate-800 text-sm mt-1">{exame.titulo}</div>
@@ -163,7 +169,7 @@ export default function CentralIdocPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium transition"
                     >
                       {ehArquivoModelo3D(exame.imagem_url) ? <Box size={18} /> : <Eye size={18} />}
-                      {ehArquivoModelo3D(exame.imagem_url) ? 'Ver em 3D' : 'Negatoscópio'}
+                      {ehArquivoModelo3D(exame.imagem_url) ? 'Ver em 3D' : 'Estúdio de Imagem'}
                     </button>
                   )}
 
@@ -192,7 +198,7 @@ export default function CentralIdocPage() {
         )}
       </div>
 
-      {/* Negatoscópio em tela cheia (sempre visível, independente da rolagem) */}
+      {/* Estúdio de Imagem em tela cheia (sempre visível, independente da rolagem) */}
       {exameAberto && exameAberto.imagem_url && ehArquivoModelo3D(exameAberto.imagem_url) && (
         <Visualizador3D
           arquivoUrl={exameAberto.imagem_url}
@@ -203,8 +209,11 @@ export default function CentralIdocPage() {
         />
       )}
       {exameAberto && exameAberto.imagem_url && !ehArquivoModelo3D(exameAberto.imagem_url) && (
-        <NegatoscopioModal
+        <EstudioImagem
           imagemUrl={exameAberto.imagem_url}
+          pacienteId={exameAberto.paciente_id}
+          imagensPaciente={exames.filter((ex) => ex.paciente_id === exameAberto.paciente_id)}
+          onSalvo={() => setVersao((v) => v + 1)}
           titulo={`${exameAberto.titulo}${
             exameAberto.pacientes?.nome ? ` — ${exameAberto.pacientes.nome}` : ''
           }`}
