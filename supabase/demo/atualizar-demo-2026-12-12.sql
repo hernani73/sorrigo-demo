@@ -1489,6 +1489,33 @@ BEGIN
       (etapa[least(3, array_length(etapa, 1))], 'Site — Tratamento de canal', '(11) 90000-2004', 'lead4@example.com', 'Site', NULL, 'Tratamento Endodôntico Multirradicular (3 ou mais Canais)', 1400, prof_carlos, 'Cobrar retorno do orçamento', current_date + 2, 'demo@sorrigo.com.br'),
       (etapa[least(3, array_length(etapa, 1))], 'Instagram — Ortodontia', '(11) 90000-2005', 'lead5@example.com', 'Instagram', 'Sorriso alinhado', 'Aparelho ortodôntico', 4800, prof_ana, 'Enviar orçamento', current_date + 4, 'demo@sorrigo.com.br');
   END IF;
+
+  -- Retornos programados: atrasados, desta semana e dos próximos meses.
+  INSERT INTO retornos (paciente_id, paciente_nome, previsto_para, motivo, prestador, status, contatado_em)
+  SELECT p.id, p.nome, current_date + r.dias, r.motivo, r.prestador, r.status,
+         CASE WHEN r.contatado THEN now() - interval '2 days' END
+    FROM (VALUES
+      (13, -40, 'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
+      (14, -21, 'Revisão de restaurações', 'Dr. Hernani', 'PENDENTE', true),
+      (15, -7,  'Controle pós-canal', 'Dr. Carlos', 'PENDENTE', false),
+      (16, 2,   'Manutenção ortodôntica', 'Dra. Ana', 'PENDENTE', false),
+      (17, 5,   'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
+      (18, 20,  'Revisão de implante', 'Dr. Hernani', 'PENDENTE', false),
+      (19, 45,  'Manutenção ortodôntica', 'Dra. Ana', 'PENDENTE', false),
+      (20, 90,  'Profilaxia semestral', 'Dr. Hernani', 'PENDENTE', false),
+      (21, -60, 'Revisão anual', 'Dr. Hernani', 'CONCLUIDO', true)
+    ) AS r(idx, dias, motivo, prestador, status, contatado)
+    JOIN pacientes p ON p.id = pac[r.idx];
+
+  -- Trabalhos de prótese em cada etapa do laboratório.
+  INSERT INTO trabalhos_protese (paciente_id, tipo, dentes, cor, laboratorio, status, enviado_em, previsto_para, instalado_em, custo, observacoes)
+  VALUES
+    (pac[2],  'Coroa de porcelana (metalocerâmica)', '11', 'A2', 'Laboratório Sorriso Fictício', 'A_ENVIAR', NULL, NULL, NULL, 450, 'Moldagem feita; enviar na segunda.'),
+    (pac[5],  'Coroa de zircônia', '36', 'A3', 'Laboratório Sorriso Fictício', 'NO_LABORATORIO', current_date - 6, current_date + 4, NULL, 620, NULL),
+    (pac[8],  'Prótese total superior', 'Arcada superior', 'A3.5', 'Prótese Dental Exemplo', 'NO_LABORATORIO', current_date - 12, current_date - 1, NULL, 900, 'Prova de dentes marcada.'),
+    (pac[11], 'Faceta de porcelana', '12, 11, 21, 22', 'BL2', 'Laboratório Sorriso Fictício', 'RECEBIDO', current_date - 15, current_date - 3, NULL, 2400, 'Conferir cor antes de cimentar.'),
+    (pac[3],  'Placa miorrelaxante', 'Arcada superior', NULL, 'Prótese Dental Exemplo', 'INSTALADO', current_date - 30, current_date - 20, current_date - 18, 280, NULL),
+    (pac[9],  'Coroa sobre implante', '46', 'A2', 'Laboratório Sorriso Fictício', 'INSTALADO', current_date - 45, current_date - 30, current_date - 28, 850, NULL);
 END $$;
 
 REVOKE EXECUTE ON FUNCTION public.demo_popular() FROM PUBLIC, anon, authenticated;
