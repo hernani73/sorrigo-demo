@@ -2412,8 +2412,12 @@ DECLARE
     'Sabrina Queiroz Lacerda','Thiago Rangel Cunha','Valéria Bastos Peixoto','Vinícius Leal Coutinho',
     'Yasmin Torres Macedo','Alberto Fontes Guerra','Beatriz Sampaio Vidal','Carlos Eduardo Mendes',
     'Daniela Rios Amaral','Fernando Vasconcelos Paiva'];
-  profissoes text[] := ARRAY['Professora','Engenheiro','Advogada','Estudante','Enfermeira','Comerciante',
-    'Analista de sistemas','Contador','Arquiteta','Aposentado','Designer','Motorista','Farmacêutica','Vendedor'];
+  -- Os nomes alternam feminino (posição ímpar) e masculino (posição par).
+  -- As duas listas de profissões seguem a mesma ordem, cada uma no seu gênero.
+  profissoes_f text[] := ARRAY['Professora','Engenheira','Advogada','Estudante','Enfermeira','Comerciante',
+    'Analista de sistemas','Contadora','Arquiteta','Aposentada','Designer','Motorista','Farmacêutica','Vendedora'];
+  profissoes_m text[] := ARRAY['Professor','Engenheiro','Advogado','Estudante','Enfermeiro','Comerciante',
+    'Analista de sistemas','Contador','Arquiteto','Aposentado','Designer','Motorista','Farmacêutico','Vendedor'];
   ruas text[] := ARRAY['Rua das Acácias','Av. dos Ipês','Rua do Bosque','Rua das Palmeiras','Av. Central',
     'Rua dos Girassóis','Rua Primavera','Av. das Flores'];
   alergias text[] := ARRAY[NULL,NULL,NULL,NULL,'Penicilina','Dipirona','Látex',NULL,'Anestésico com vasoconstritor',NULL];
@@ -2442,14 +2446,14 @@ BEGIN
   DELETE FROM profissionais; DELETE FROM convenios; DELETE FROM procedimentos_valores;
 
   -- Profissionais e convênios ----------------------------------------------------
-  INSERT INTO profissionais (nome, nome_completo, cro, especialidade, cor, percentual_comissao, padrao)
-  VALUES ('Dr. Hernani', 'Hernani Godinho de Souza', 'CRO-SP 00000', 'Clínica Geral', '#facc15', 0, true)
+  INSERT INTO profissionais (nome, nome_completo, cro, especialidade, cor, percentual_comissao, padrao, sexo)
+  VALUES ('Dr. Hernani', 'Hernani Godinho de Souza', 'CRO-SP 00000', 'Clínica Geral', '#facc15', 0, true, 'Masculino')
   RETURNING id INTO prof_hernani;
-  INSERT INTO profissionais (nome, nome_completo, cro, especialidade, cor, percentual_comissao)
-  VALUES ('Dra. Ana', 'Ana Beatriz Fictícia', 'CRO-SP 11111', 'Ortodontia', '#d8b4fe', 40)
+  INSERT INTO profissionais (nome, nome_completo, cro, especialidade, cor, percentual_comissao, sexo)
+  VALUES ('Dra. Ana', 'Ana Beatriz Fictícia', 'CRO-SP 11111', 'Ortodontia', '#d8b4fe', 40, 'Feminino')
   RETURNING id INTO prof_ana;
-  INSERT INTO profissionais (nome, nome_completo, cro, especialidade, cor, percentual_comissao)
-  VALUES ('Dr. Carlos', 'Carlos Exemplo Junior', 'CRO-SP 22222', 'Endodontia', '#67e8f9', 35)
+  INSERT INTO profissionais (nome, nome_completo, cro, especialidade, cor, percentual_comissao, sexo)
+  VALUES ('Dr. Carlos', 'Carlos Exemplo Junior', 'CRO-SP 22222', 'Endodontia', '#67e8f9', 35, 'Masculino')
   RETURNING id INTO prof_carlos;
 
   INSERT INTO convenios (nome, registro_ans, telefone, desconto_percentual, prazo_recebimento_dias)
@@ -2484,7 +2488,8 @@ BEGIN
     VALUES (
       v_nome, demo_cpf(i), '(11) 90000-' || lpad((1000 + i)::text, 4, '0'), v_email,
       ruas[1 + i % array_length(ruas, 1)] || ', ' || (100 + i * 7) || ' — Cidade Exemplo/SP',
-      profissoes[1 + i % array_length(profissoes, 1)],
+      CASE WHEN i % 2 = 1 THEN profissoes_f[1 + i % array_length(profissoes_f, 1)]
+                          ELSE profissoes_m[1 + i % array_length(profissoes_m, 1)] END,
       (current_date - ((18 + (i * 37) % 55) * 365 + i * 11) * interval '1 day')::date,
       alergias[1 + i % array_length(alergias, 1)],
       CASE WHEN i % 5 = 0 THEN 'Sorriso Saúde (fictício)' WHEN i % 7 = 0 THEN 'OdontoPlus (fictício)' END,
