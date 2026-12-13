@@ -4,6 +4,9 @@
 
 export const MODO_DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
 
+/** Primeira tela depois de entrar. Na demo é o CRM: a agenda fica vazia no fim de semana. */
+export const ROTA_INICIAL = MODO_DEMO ? '/crm' : '/agenda';
+
 export const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL || 'demo@sorrigo.com.br';
 export const DEMO_SENHA = process.env.NEXT_PUBLIC_DEMO_SENHA || '';
 

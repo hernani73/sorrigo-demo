@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { estadoAcesso } from '@/lib/clinica';
-import { DEMO_EMAIL, DEMO_SENHA, MODO_DEMO } from '@/lib/demo';
+import { DEMO_EMAIL, DEMO_SENHA, MODO_DEMO, ROTA_INICIAL } from '@/lib/demo';
 import { estadoDoisFatores, ROTA_VERIFICACAO } from '@/lib/doisFatores';
 import { marcarAtividade } from '@/lib/inatividade';
 import { Lock, Mail, LogIn, Eye, EyeOff, CalendarHeart, Smile, ShieldCheck } from 'lucide-react';
@@ -85,7 +85,7 @@ export default function LoginPage() {
       router.push(ROTA_VERIFICACAO);
       return;
     }
-    router.push('/agenda');
+    router.push(ROTA_INICIAL);
     router.refresh();
   }
 

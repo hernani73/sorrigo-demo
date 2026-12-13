@@ -279,11 +279,25 @@ BEGIN
     INSERT INTO crm_negociacoes (etapa_id, nome, telefone, email, origem, campanha, procedimento_interesse,
                                  valor_estimado, responsavel_id, proxima_acao, proxima_acao_em, criado_por)
     VALUES
-      (etapa[1], 'Lead Instagram — Clareamento', '(11) 90000-2001', 'lead1@example.com', 'Instagram', 'Clareamento de verão', 'Clareamento Dental de Consultório (Laser/LED)', 1200, prof_hernani, 'Ligar para agendar avaliação', current_date + 1, 'demo@sorrigo.com.br'),
-      (etapa[1], 'Lead Google — Implante', '(11) 90000-2002', 'lead2@example.com', 'Google', NULL, 'Implante Dentário Unitário', 3500, prof_hernani, 'Enviar mensagem no WhatsApp', current_date, 'demo@sorrigo.com.br'),
-      (etapa[least(2, array_length(etapa, 1))], 'Indicação — Facetas', '(11) 90000-2003', 'lead3@example.com', 'Indicação', NULL, 'Faceta Direta em Resina Composta', 2600, prof_hernani, 'Avaliação marcada', current_date + 3, 'demo@sorrigo.com.br'),
-      (etapa[least(3, array_length(etapa, 1))], 'Site — Tratamento de canal', '(11) 90000-2004', 'lead4@example.com', 'Site', NULL, 'Tratamento Endodôntico Multirradicular (3 ou mais Canais)', 1400, prof_carlos, 'Cobrar retorno do orçamento', current_date + 2, 'demo@sorrigo.com.br'),
-      (etapa[least(3, array_length(etapa, 1))], 'Instagram — Ortodontia', '(11) 90000-2005', 'lead5@example.com', 'Instagram', 'Sorriso alinhado', 'Aparelho ortodôntico', 4800, prof_ana, 'Enviar orçamento', current_date + 4, 'demo@sorrigo.com.br');
+      (etapa[1], 'Larissa Prates Moura', '(11) 90000-2001', 'lead1@example.com', 'Instagram', 'Clareamento de verão', 'Clareamento Dental de Consultório (Laser/LED)', 1200, prof_hernani, 'Ligar para agendar avaliação', current_date + 1, 'demo@sorrigo.com.br'),
+      (etapa[1], 'Marcos Vieira Salles', '(11) 90000-2002', 'lead2@example.com', 'Google', NULL, 'Implante Dentário Unitário', 3500, prof_hernani, 'Enviar mensagem no WhatsApp', current_date, 'demo@sorrigo.com.br'),
+      (etapa[least(2, array_length(etapa, 1))], 'Priscila Andrade Nunes', '(11) 90000-2003', 'lead3@example.com', 'Indicação', NULL, 'Faceta Direta em Resina Composta', 2600, prof_hernani, 'Avaliação marcada', current_date + 3, 'demo@sorrigo.com.br'),
+      (etapa[least(3, array_length(etapa, 1))], 'Renato Dias Furtado', '(11) 90000-2004', 'lead4@example.com', 'Site', NULL, 'Tratamento Endodôntico Multirradicular (3 ou mais Canais)', 1400, prof_carlos, 'Cobrar retorno do orçamento', current_date + 2, 'demo@sorrigo.com.br'),
+      (etapa[least(3, array_length(etapa, 1))], 'Tainá Barreto Luz', '(11) 90000-2005', 'lead5@example.com', 'Instagram', 'Sorriso alinhado', 'Aparelho ortodôntico', 4800, prof_ana, 'Enviar orçamento', current_date + 4, 'demo@sorrigo.com.br');
+
+    -- Fim do funil: orçamentos apresentados, em negociação e tratamentos fechados.
+    INSERT INTO crm_negociacoes (etapa_id, nome, telefone, email, origem, procedimento_interesse,
+                                 valor_estimado, responsavel_id, proxima_acao, proxima_acao_em, criado_por)
+    SELECT e.id, v.nome, v.telefone, v.email, v.origem, v.proc, v.valor, prof_hernani, v.acao,
+           current_date + v.dias, 'demo@sorrigo.com.br'
+    FROM (VALUES
+      ('Orçamento apresentado', 'Cláudia Meireles Porto', '(11) 90000-2006', 'lead6@example.com', 'Indicação', 'Coroa Total em Cerâmica', 2200, 'Cobrar resposta do orçamento', -2),
+      ('Orçamento apresentado', 'Sérgio Amorim Tavares', '(11) 90000-2007', 'lead7@example.com', 'Google', 'Implante Dentário Unitário', 3500, 'Ligar para tirar dúvidas', 1),
+      ('Em negociação', 'Helena Duarte Siqueira', '(11) 90000-2008', 'lead8@example.com', 'Instagram', 'Faceta Direta em Resina Composta', 3900, 'Enviar opção de parcelamento', 0),
+      ('Fechado (ganho)', 'Murilo Freire Campos', '(11) 90000-2009', 'lead9@example.com', 'Site', 'Implante Dentário Unitário', 3500, NULL, NULL::int),
+      ('Fechado (ganho)', 'Bianca Rocha Valente', '(11) 90000-2010', 'lead10@example.com', 'Indicação', 'Clareamento Dental de Consultório (Laser/LED)', 1200, NULL, NULL::int)
+    ) AS v(etapa_nome, nome, telefone, email, origem, proc, valor, acao, dias)
+    JOIN crm_etapas e ON e.nome = v.etapa_nome;
   END IF;
 
   -- Retornos programados. Sete pacientes ficam sem consulta futura (aparecem em
