@@ -3392,6 +3392,18 @@ BEGIN
       ('Fechado (ganho)', 'Bianca Rocha Valente', '(11) 90000-2010', 'lead10@example.com', 'Indicação', 'Clareamento Dental de Consultório (Laser/LED)', 1200, NULL, NULL::int)
     ) AS v(etapa_nome, nome, telefone, email, origem, proc, valor, acao, dias)
     JOIN crm_etapas e ON e.nome = v.etapa_nome;
+
+    -- Alguns perdidos, para a taxa de conversão ficar realista.
+    INSERT INTO crm_negociacoes (etapa_id, nome, telefone, email, origem, procedimento_interesse,
+                                 valor_estimado, responsavel_id, motivo_perda, criado_por)
+    SELECT e.id, v.nome, v.telefone, v.email, v.origem, v.proc, v.valor, prof_hernani, v.motivo,
+           'demo@sorrigo.com.br'
+    FROM (VALUES
+      ('Otávia Lemos Prado', '(11) 90000-2011', 'lead11@example.com', 'Google', 'Implante Dentário Unitário', 3500, 'Achou caro'),
+      ('Caio Bentes Moraes', '(11) 90000-2012', 'lead12@example.com', 'Instagram', 'Clareamento Dental de Consultório (Laser/LED)', 1200, 'Não respondeu'),
+      ('Lorena Paiva Rangel', '(11) 90000-2013', 'lead13@example.com', 'Site', 'Coroa Total em Cerâmica', 2200, 'Fechou em outra clínica')
+    ) AS v(nome, telefone, email, origem, proc, valor, motivo)
+    JOIN crm_etapas e ON e.tipo = 'PERDIDO';
   END IF;
 
   -- Retornos programados. Sete pacientes ficam sem consulta futura (aparecem em

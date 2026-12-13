@@ -137,6 +137,7 @@ export default function CrmPage() {
   const [filtroResponsavel, setFiltroResponsavel] = useState('');
   const [filtroOrigem, setFiltroOrigem] = useState('');
   const [soAtrasadas, setSoAtrasadas] = useState(false);
+  const [soHoje, setSoHoje] = useState(false);
   const [verFechadosAntigos, setVerFechadosAntigos] = useState(false);
   // Momento em que a tela abriu (referência para esconder os fechados antigos).
   const [abertoEm] = useState(() => Date.now());
@@ -212,12 +213,13 @@ export default function CrmPage() {
       if (filtroResponsavel && n.responsavel_id !== filtroResponsavel) return false;
       if (filtroOrigem && n.origem !== filtroOrigem) return false;
       if (soAtrasadas && !acaoAtrasada(n, etapa)) return false;
+      if (soHoje && !acaoHoje(n, etapa)) return false;
       if (!termo) return true;
       return [n.nome, n.telefone, n.email, n.procedimento_interesse, n.campanha].some((c) =>
         c?.toLowerCase().includes(termo)
       );
     });
-  }, [negociacoes, etapaPorId, busca, filtroResponsavel, filtroOrigem, soAtrasadas, verFechadosAntigos, abertoEm]);
+  }, [negociacoes, etapaPorId, busca, filtroResponsavel, filtroOrigem, soAtrasadas, soHoje, verFechadosAntigos, abertoEm]);
 
   const porEtapa = useMemo(() => {
     const mapa = new Map<string, NegociacaoCrm[]>();
@@ -344,16 +346,16 @@ export default function CrmPage() {
               <div className="text-lg font-bold text-slate-800">{indicadores.conversao === null ? '—' : `${indicadores.conversao}%`}</div>
               <div className="text-slate-500">{indicadores.ganhas} ganho(s) · {indicadores.perdidas} perdido(s)</div>
             </div>
-            <button type="button" onClick={() => setSoAtrasadas((v) => !v)} className={`text-left border rounded-lg p-3 ${soAtrasadas ? 'bg-red-50 border-red-300' : 'bg-white border-slate-200 hover:border-red-300'}`}>
+            <button type="button" onClick={() => { setSoAtrasadas((v) => !v); setSoHoje(false); }} className={`text-left border rounded-lg p-3 ${soAtrasadas ? 'bg-red-50 border-red-300' : 'bg-white border-slate-200 hover:border-red-300'}`}>
               <div className="text-slate-500 font-semibold flex items-center gap-1"><AlertTriangle size={15} /> Ações atrasadas</div>
               <div className={`text-lg font-bold ${indicadores.atrasadas ? 'text-red-600' : 'text-slate-800'}`}>{indicadores.atrasadas}</div>
               <div className="text-slate-500">{soAtrasadas ? 'Mostrando só as atrasadas' : 'Clique para filtrar'}</div>
             </button>
-            <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <button type="button" aria-pressed={soHoje} onClick={() => { setSoHoje((v) => !v); setSoAtrasadas(false); }} className={`text-left border rounded-lg p-3 ${soHoje ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200 hover:border-amber-300'}`}>
               <div className="text-slate-500 font-semibold flex items-center gap-1"><CalendarClock size={15} /> Para hoje</div>
               <div className={`text-lg font-bold ${indicadores.hoje ? 'text-amber-700' : 'text-slate-800'}`}>{indicadores.hoje}</div>
-              <div className="text-slate-500">contato(s) programado(s)</div>
-            </div>
+              <div className="text-slate-500">{soHoje ? 'Mostrando só os de hoje' : 'Clique para filtrar'}</div>
+            </button>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-2 flex flex-wrap items-center gap-2">
