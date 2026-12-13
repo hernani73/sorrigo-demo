@@ -9,6 +9,7 @@ import type { OdontogramaRegistro } from '@/types/database';
 import {
   type EtapaCrm,
   type NegociacaoCrm,
+  acharEtapaAberta,
   dataBR,
   hojeISO,
   lerCsvLeads,
@@ -70,8 +71,6 @@ export function ModalImportarLeads({ etapas, negociacoes, onFechar, onImportado 
 
   const ordenadas = [...etapas].sort((a, b) => a.ordem - b.ordem);
   const primeiraAberta = ordenadas.find((e) => e.tipo === 'ABERTA');
-  const etapaPorNome = (re: RegExp) =>
-    ordenadas.find((e) => e.tipo === 'ABERTA' && re.test(e.nome)) ?? primeiraAberta;
 
   function trocarFonte(f: Fonte) {
     setFonte(f);
@@ -92,7 +91,7 @@ export function ModalImportarLeads({ etapas, negociacoes, onFechar, onImportado 
       .in('status', ['RASCUNHO', 'ENVIADO'])
       .order('criado_em', { ascending: false });
     if (error) throw new Error(error.message);
-    const etapa = etapaPorNome(/or[çc]amento/i);
+    const etapa = acharEtapaAberta(etapas, 'ORCAMENTO', /or[çc]amento/i) ?? primeiraAberta;
     type Linha = {
       id: string;
       numero: number;

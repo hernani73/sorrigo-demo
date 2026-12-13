@@ -121,7 +121,13 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
       `total de ${moeda(o.total)}${parcelas}. ` +
       `Veja os detalhes e aprove pelo link: ${linkOrcamento(o.token)}`;
     abrirWhatsApp(urlWhatsApp(tel, texto));
-    if (o.status === 'RASCUNHO') await alterarStatus(o, 'ENVIADO');
+    // Abrir o WhatsApp não garante o envio: só a equipe sabe se a mensagem saiu.
+    if (o.status !== 'RASCUNHO') return;
+    const enviou = await confirmar(`A mensagem do orçamento nº ${o.numero} foi enviada pelo WhatsApp?`, {
+      textoConfirmar: 'Sim, foi enviada',
+      textoCancelar: 'Não',
+    });
+    if (enviou) await alterarStatus(o, 'ENVIADO');
   }
 
   async function enviarEmail(o: Orcamento) {

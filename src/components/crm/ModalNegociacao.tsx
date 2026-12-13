@@ -26,6 +26,7 @@ import {
   type EtapaCrm,
   type NegociacaoCrm,
   type TipoAtividade,
+  acharEtapaAberta,
   dataBR,
   hojeISO,
   linkWhatsApp,
@@ -277,7 +278,7 @@ export function ModalNegociacao({
     if (!id || !agendando) return;
     const dataISO = formatarDataISO(agendando.data);
     setAgendando(null);
-    const etapaAgendada = etapas.find((e) => e.tipo === 'ABERTA' && /agend/i.test(e.nome));
+    const etapaAgendada = acharEtapaAberta(etapas, 'AVALIACAO', /agend/i);
     const avancar =
       etapaAgendada && etapa && etapa.tipo === 'ABERTA' && etapa.ordem < etapaAgendada.ordem;
     const alteracoes = {

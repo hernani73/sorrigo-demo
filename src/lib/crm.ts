@@ -14,6 +14,24 @@ export interface EtapaCrm {
   ordem: number;
   cor: string;
   tipo: TipoEtapa;
+  /** Identificador fixo usado pela automação (migration 20261230); o nome pode mudar. */
+  chave?: ChaveEtapa | null;
+}
+
+export type ChaveEtapa =
+  | 'NOVO'
+  | 'CONTATO'
+  | 'AVALIACAO'
+  | 'AVALIADO'
+  | 'ORCAMENTO'
+  | 'NEGOCIACAO'
+  | 'GANHO'
+  | 'PERDIDO';
+
+/** Etapa em aberto pela chave; sem a chave (banco ainda sem a migration), pelo nome. */
+export function acharEtapaAberta(etapas: EtapaCrm[], chave: ChaveEtapa, nome: RegExp): EtapaCrm | undefined {
+  const abertas = [...etapas].sort((a, b) => a.ordem - b.ordem).filter((e) => e.tipo === 'ABERTA');
+  return abertas.find((e) => e.chave === chave) ?? abertas.find((e) => nome.test(e.nome));
 }
 
 export interface NegociacaoCrm {

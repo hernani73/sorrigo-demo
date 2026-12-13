@@ -29,6 +29,7 @@ import {
   faltaMigrationCrm,
   linkWhatsApp,
 } from '@/lib/crm';
+import { AutomacaoFunil } from '@/components/crm/AutomacaoFunil';
 import { ModalNegociacao } from '@/components/crm/ModalNegociacao';
 import { ModalEtapas } from '@/components/crm/ModalEtapas';
 import { ModalImportarLeads } from '@/components/crm/ModalImportarLeads';
@@ -357,6 +358,8 @@ export default function CrmPage() {
               <div className="text-slate-500">{soHoje ? 'Mostrando só os de hoje' : 'Clique para filtrar'}</div>
             </button>
           </div>
+
+          {etapas.some((e) => e.chave) && <AutomacaoFunil />}
 
           <div className="bg-white border border-slate-200 rounded-lg p-2 flex flex-wrap items-center gap-2">
             <Filter size={18} className="text-slate-400" />
