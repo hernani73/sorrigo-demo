@@ -28,14 +28,14 @@ CREATE OR REPLACE FUNCTION public.demo_popular()
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   nomes text[] := ARRAY[
-    'Ana Paula Ribeiro','Bruno Carvalho Lima','Camila Duarte Fonseca','Diego Martins Rocha',
-    'Eduarda Nogueira Pires','Felipe Andrade Costa','Gabriela Moreira Teles','Henrique Batista Melo',
-    'Isabela Cardoso Vieira','João Pedro Almeida','Juliana Freitas Barros','Lucas Gonçalves Prado',
-    'Mariana Lopes Azevedo','Mateus Correia Dias','Natália Rezende Campos','Otávio Siqueira Neves',
-    'Patrícia Monteiro Reis','Rafael Teixeira Brandão','Renata Farias Moura','Rodrigo Pacheco Antunes',
-    'Sabrina Queiroz Lacerda','Thiago Rangel Cunha','Valéria Bastos Peixoto','Vinícius Leal Coutinho',
-    'Yasmin Torres Macedo','Alberto Fontes Guerra','Beatriz Sampaio Vidal','Carlos Eduardo Mendes',
-    'Daniela Rios Amaral','Fernando Vasconcelos Paiva'];
+    'Ana Paula Sorrigo Ribeiro','Bruno Carvalho Sorrigo Lima','Camila Duarte Sorrigo Fonseca','Diego Martins Sorrigo Rocha',
+    'Eduarda Nogueira Sorrigo Pires','Felipe Andrade Sorrigo Costa','Gabriela Moreira Sorrigo Teles','Henrique Batista Sorrigo Melo',
+    'Isabela Cardoso Sorrigo Vieira','João Pedro Sorrigo Almeida','Juliana Freitas Sorrigo Barros','Lucas Gonçalves Sorrigo Prado',
+    'Mariana Lopes Sorrigo Azevedo','Mateus Correia Sorrigo Dias','Natália Rezende Sorrigo Campos','Otávio Siqueira Sorrigo Neves',
+    'Patrícia Monteiro Sorrigo Reis','Rafael Teixeira Sorrigo Brandão','Renata Farias Sorrigo Moura','Rodrigo Pacheco Sorrigo Antunes',
+    'Sabrina Queiroz Sorrigo Lacerda','Thiago Rangel Sorrigo Cunha','Valéria Bastos Sorrigo Peixoto','Vinícius Leal Sorrigo Coutinho',
+    'Yasmin Torres Sorrigo Macedo','Alberto Fontes Sorrigo Guerra','Beatriz Sampaio Sorrigo Vidal','Carlos Eduardo Sorrigo Mendes',
+    'Daniela Rios Sorrigo Amaral','Fernando Vasconcelos Sorrigo Paiva'];
   -- Os nomes alternam feminino (posição ímpar) e masculino (posição par).
   -- As duas listas de profissões seguem a mesma ordem, cada uma no seu gênero.
   profissoes_f text[] := ARRAY['Professora','Engenheira','Advogada','Estudante','Enfermeira','Comerciante',
