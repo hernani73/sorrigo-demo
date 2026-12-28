@@ -1,5 +1,6 @@
 'use client';
 
+import { ehBocaToda } from '@/lib/prontuario';
 import { useState } from 'react';
 import Link from 'next/link';
 import { supabase, buscarTodos } from '@/lib/supabase';
@@ -12,11 +13,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { avisar } from '@/lib/avisos';
+import { interpretarRegiao, traduzirFacesEasyDental } from '@/lib/importacaoEasyDental';
 
 interface RegistroImportado {
   paciente_id: string | null;
   paciente_nome: string;
-  numero_dente: number;
+  numero_dente: number | null;
   face: string;
   procedimento_base: string;
   procedimento: string;
@@ -65,54 +67,6 @@ function normalizarDataEasyDental(valorRaw: unknown): { br: string; iso: string 
   return { br: '', iso: null };
 }
 
-function traduzirFacesEasyDental(siglaFace: string): string {
-  const limpo = siglaFace.trim().toUpperCase();
-  if (!limpo) return 'Dente Inteiro';
-
-  const mapa: Record<string, string> = {
-    O: 'Oclusal',
-    I: 'Oclusal',
-    V: 'Vestibular',
-    L: 'Lingual',
-    P: 'Lingual',
-    M: 'Mesial',
-    D: 'Distal',
-  };
-
-  const facesTraduzidas: string[] = [];
-  for (const letra of limpo) {
-    const nomeFace = mapa[letra];
-    if (nomeFace && !facesTraduzidas.includes(nomeFace)) {
-      facesTraduzidas.push(nomeFace);
-    }
-  }
-
-  return facesTraduzidas.length > 0 ? facesTraduzidas.join(', ') : 'Dente Inteiro';
-}
-
-function interpretarRegiao(regiaoRaw: string): { dente: number; complemento: string } {
-  const limpo = regiaoRaw.trim().toLowerCase();
-
-  if (!limpo) return { dente: 11, complemento: '' };
-  if (limpo === 'as') return { dente: 11, complemento: ' [Arcada Superior]' };
-  if (limpo === 'ai') return { dente: 41, complemento: ' [Arcada Inferior]' };
-
-  if (limpo.includes('-')) {
-    const [parteInicial] = limpo.split('-');
-    const primeiro = parseInt(parteInicial, 10);
-    return {
-      dente: !isNaN(primeiro) && primeiro >= 11 && primeiro <= 85 ? primeiro : 11,
-      complemento: ` [Região ${regiaoRaw.trim()}]`,
-    };
-  }
-
-  const num = parseInt(limpo, 10);
-  if (!isNaN(num) && num >= 11 && num <= 85) {
-    return { dente: num, complemento: '' };
-  }
-
-  return { dente: 11, complemento: ` [Região ${regiaoRaw.trim()}]` };
-}
 export default function ImportarProntuariosPage() {
   const [registros, setRegistros] = useState<RegistroImportado[]>([]);
   const [nomeArquivo, setNomeArquivo] = useState('');
@@ -226,7 +180,7 @@ export default function ImportarProntuariosPage() {
         extraidos.push({
           paciente_id: pacienteId,
           paciente_nome: pacBruto,
-          numero_dente: dente,
+          numero_dente: ehBocaToda(procedimentoBase) ? null : dente,
           face: faceTraduzida,
           procedimento_base: procedimentoBase,
           procedimento: `${procedimentoBase}${dataNota}`,
@@ -458,7 +412,7 @@ export default function ImportarProntuariosPage() {
                   <div className="font-bold text-slate-800 text-sm">{item.paciente_nome}</div>
                   <div className="text-slate-600 mt-0.5">
                     <span className="font-semibold text-slate-800">
-                      Dente {item.numero_dente}
+                      {item.numero_dente ? `Dente ${item.numero_dente}` : 'Boca toda'}
                     </span>{' '}
                     ({item.face}) — {item.procedimento_base}
                     {item.data_efetiva_br && (

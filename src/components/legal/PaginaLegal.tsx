@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Identificacao } from '@/components/legal/Identificacao';
 import { CONTATO_PRIVACIDADE, VERSAO_TERMOS, dataBRDaVersao } from '@/lib/legal';
 
 export function PaginaLegal({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -15,12 +16,7 @@ export function PaginaLegal({ titulo, children }: { titulo: string; children: Re
         </div>
         <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-500">
           <a href="/termos">Termos de Uso</a> · <a href="/privacidade">Política de Privacidade</a>
-          {CONTATO_PRIVACIDADE && (
-            <>
-              {' '}
-              · Privacidade: <a href={`mailto:${CONTATO_PRIVACIDADE}`}>{CONTATO_PRIVACIDADE}</a>
-            </>
-          )}
+          <Identificacao className="mt-2" />
         </footer>
       </article>
     </main>
@@ -28,9 +24,5 @@ export function PaginaLegal({ titulo, children }: { titulo: string; children: Re
 }
 
 export function ContatoPrivacidade() {
-  return CONTATO_PRIVACIDADE ? (
-    <a href={`mailto:${CONTATO_PRIVACIDADE}`}>{CONTATO_PRIVACIDADE}</a>
-  ) : (
-    <span>o canal de suporte informado no momento do cadastro</span>
-  );
+  return <a href={`mailto:${CONTATO_PRIVACIDADE}`}>{CONTATO_PRIVACIDADE}</a>;
 }

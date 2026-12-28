@@ -17,6 +17,8 @@ import { Modal } from '@/components/ui/Modal';
 import { acionavelPorTeclado } from '@/lib/teclado';
 import { Carregando } from '@/components/ui/Carregando';
 import { moeda } from '@/lib/formatar';
+import { paraCsv } from '@/lib/ferramentas';
+import { AbaFerramentas, AbaSistema, type Sistema } from './AbasSistema';
 
 // Painel do desenvolvedor. A permissão é conferida no servidor (rotas de API): quem não
 // for o desenvolvedor só vê a recusa. A lista vem do banco, então toda clínica nova
@@ -56,6 +58,17 @@ interface Detalhe {
   equipe: { user_id: string; papel: string; ativo: boolean; email: string | null; ultimo_acesso: string | null }[];
   acoes: { acao: string; detalhes: Record<string, unknown>; usuario_email: string | null; em: string }[];
   ultimo_backup: string | null;
+  endereco: Record<string, string | null> | null;
+  ia: {
+    configurada: boolean;
+    ativa: boolean;
+    limite_diario: number | null;
+    uso: {
+      ultimas24h: { ok: number; erros: number };
+      ultimos30dias: { ok: number; erros: number; tokensEntrada: number; tokensSaida: number };
+      porFuncao: Record<string, number>;
+    };
+  };
 }
 
 async function chamar(caminho: string, opcoes: { metodo?: string; corpo?: unknown } = {}): Promise<Response> {
@@ -78,6 +91,8 @@ async function chamar(caminho: string, opcoes: { metodo?: string; corpo?: unknow
 const data = (v: string | null) => (v ? new Date(v).toLocaleDateString('pt-BR') : '—');
 const dataHora = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : '—');
 
+const ABAS = [['clinicas', 'Clínicas'], ['sistema', 'Sistema'], ['ferramentas', 'Ferramentas']] as const;
+
 const COR_STATUS: Record<string, string> = {
   trial: 'bg-sky-100 text-sky-700',
   ativa: 'bg-emerald-100 text-emerald-700',
@@ -93,6 +108,18 @@ export default function PainelDesenvolvedor() {
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
+  const [aba, setAba] = useState<(typeof ABAS)[number][0]>('clinicas');
+  const [sistema, setSistema] = useState<Sistema | null>(null);
+  const [erroSistema, setErroSistema] = useState('');
+
+  const carregarSistema = useCallback(async () => {
+    try {
+      setSistema(await (await chamar('/api/desenvolvedor/sistema')).json());
+      setErroSistema('');
+    } catch (e) {
+      setErroSistema((e as Error).message);
+    }
+  }, []);
 
   const carregar = useCallback(async () => {
     try {
@@ -108,7 +135,8 @@ export default function PainelDesenvolvedor() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     carregar();
-  }, [carregar]);
+    carregarSistema();
+  }, [carregar, carregarSistema]);
 
   const visiveis = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -122,15 +150,39 @@ export default function PainelDesenvolvedor() {
     );
   }, [lista, busca, filtro]);
 
+  function exportar() {
+    const linhas = [
+      ['Clínica', 'Administrador', 'Situação', 'Plano', 'Usuários ativos', 'Pacientes', 'Último acesso', 'Cadastro'],
+      ...visiveis.map((c) => [
+        c.nome,
+        c.resumo?.admins?.join(', ') ?? '',
+        ROTULO_STATUS[c.status] ?? c.status,
+        ROTULO_PLANO[c.plano] ?? c.plano,
+        String(c.resumo?.usuarios_ativos ?? 0),
+        String(c.resumo?.pacientes ?? 0),
+        data(c.resumo?.ultimo_acesso ?? null),
+        data(c.criado_em),
+      ]),
+    ];
+    const url = URL.createObjectURL(new Blob([paraCsv(linhas)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'clinicas.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
   return (
     <main className="min-h-screen bg-background text-slate-700 p-4 sm:p-6">
       <div className="max-w-6xl mx-auto space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h1 className="text-lg font-bold text-slate-800">Painel do desenvolvedor</h1>
           <div className="flex items-center gap-3 text-xs">
-            <button type="button" onClick={carregar} className="inline-flex items-center gap-1 text-marca-700 hover:underline">
+            <button type="button" onClick={() => { carregar(); carregarSistema(); }} className="inline-flex items-center gap-1 text-marca-700 hover:underline">
               <RefreshCw size={13} /> Atualizar
             </button>
+            <Link href="/desenvolvedor/backup" className="text-marca-700 hover:underline">Backups</Link>
+            <Link href="/integracoes" className="text-marca-700 hover:underline">Integrações</Link>
             <Link href="/agenda" className="text-marca-700 hover:underline">Voltar ao sistema</Link>
           </div>
         </div>
@@ -138,7 +190,31 @@ export default function PainelDesenvolvedor() {
         {erro && <p role="alert" className="text-sm text-red-600">{erro}</p>}
         {!lista && !erro && <Carregando texto="Carregando..." className="text-sm text-slate-500" />}
 
-        {totais && (
+        {lista && (
+          <nav className="flex gap-1 border-b border-slate-200" aria-label="Seções do painel">
+            {ABAS.map(([id, rotulo]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setAba(id)}
+                aria-current={aba === id ? 'page' : undefined}
+                className={`px-3 py-2 text-sm font-semibold border-b-2 -mb-px ${aba === id ? 'border-marca-600 text-marca-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+              >
+                {rotulo}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {lista && aba !== 'clinicas' && (
+          <>
+            {erroSistema && <p role="alert" className="text-sm text-red-600">{erroSistema}</p>}
+            {!sistema && !erroSistema && <Carregando texto="Carregando..." className="text-sm text-slate-500" />}
+            {sistema && (aba === 'sistema' ? <AbaSistema s={sistema} /> : <AbaFerramentas s={sistema} />)}
+          </>
+        )}
+
+        {totais && aba === 'clinicas' && (
           <section className="grid grid-cols-2 lg:grid-cols-5 gap-2">
             <Cartao titulo="Clínicas" valor={String(totais.total)} />
             <Cartao titulo="Pagantes" valor={String(totais.pagantes)} />
@@ -148,7 +224,7 @@ export default function PainelDesenvolvedor() {
           </section>
         )}
 
-        {lista && (
+        {lista && aba === 'clinicas' && (
           <>
             <div className="flex flex-wrap gap-2">
               <label className="relative flex-1 min-w-48">
@@ -171,6 +247,9 @@ export default function PainelDesenvolvedor() {
                   <option key={s} value={s}>{ROTULO_STATUS[s]}</option>
                 ))}
               </select>
+              <button type="button" onClick={exportar} disabled={!visiveis.length} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-marca-700 disabled:opacity-50">
+                <Download size={14} /> Exportar planilha
+              </button>
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -244,6 +323,17 @@ function PainelClinica({ id, fechar, aoMudar }: { id: string; fechar: () => void
   const [ocupado, setOcupado] = useState(false);
   const [nome, setNome] = useState('');
   const [dias, setDias] = useState('7');
+  const [limiteIA, setLimiteIA] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [visao, setVisao] = useState<null | {
+    clinica: string;
+    pacientes: { ativos: number; arquivados: number };
+    profissionais: number;
+    agenda: { janela: string; porStatus: Record<string, number>; consultas: { data: string; hora_inicio: string; paciente_nome: string; procedimento: string; prestador: string; status: string }[] };
+  }>(null);
+  const [end, setEnd] = useState<Record<string, string>>({});
+  const [novo, setNovo] = useState({ nome: '', email: '', papel: 'dentista', senha: '' });
+  const [novaSenha, setNovaSenha] = useState<{ userId: string; senha: string } | null>(null);
   const [confirmacao, setConfirmacao] = useState('');
   const [senha, setSenha] = useState<{ arquivo: string; senha: string } | null>(null);
 
@@ -252,6 +342,8 @@ function PainelClinica({ id, fechar, aoMudar }: { id: string; fechar: () => void
       const corpo = (await (await chamar(`/api/desenvolvedor/clinicas/${id}`)).json()) as Detalhe;
       setD(corpo);
       setNome(corpo.clinica.nome);
+      setEnd(Object.fromEntries(Object.entries(corpo.endereco ?? {}).map(([k, v]) => [k, (v as string | null) ?? ''])));
+      setLimiteIA(corpo.ia?.limite_diario != null ? String(corpo.ia.limite_diario) : '');
     } catch (e) {
       setErro((e as Error).message);
     }
@@ -271,6 +363,38 @@ function PainelClinica({ id, fechar, aoMudar }: { id: string; fechar: () => void
       setAviso(mensagem);
       await carregar();
       aoMudar();
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function equipeAcao(corpo: Record<string, unknown>, mensagem: string) {
+    setOcupado(true);
+    setErro('');
+    setAviso('');
+    try {
+      await chamar(`/api/desenvolvedor/clinicas/${id}/equipe`, { metodo: 'POST', corpo });
+      setAviso(mensagem);
+      setNovaSenha(null);
+      if (corpo.acao === 'criar') setNovo({ nome: '', email: '', papel: 'dentista', senha: '' });
+      await carregar();
+      aoMudar();
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function abrirSuporte() {
+    setOcupado(true);
+    setErro('');
+    try {
+      const r = await chamar(`/api/desenvolvedor/clinicas/${id}/suporte`, { metodo: 'POST', corpo: { motivo } });
+      setVisao(await r.json());
+      await carregar();
     } catch (e) {
       setErro((e as Error).message);
     } finally {
@@ -353,6 +477,26 @@ function PainelClinica({ id, fechar, aoMudar }: { id: string; fechar: () => void
               </div>
             </Secao>
 
+            <Secao titulo="Endereço">
+              {d.endereco === null ? (
+                <p className="text-xs text-amber-700">Colunas de endereço ainda não existem neste banco.</p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([['cep', 'CEP'], ['endereco', 'Rua'], ['numero', 'Número'], ['complemento', 'Complemento'], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF']] as const).map(([k, rotulo]) => (
+                      <label key={k} className="text-xs text-slate-500">
+                        {rotulo}
+                        <input value={end[k] ?? ''} onChange={(e) => setEnd({ ...end, [k]: e.target.value })} className={`${campo} w-full mt-1`} />
+                      </label>
+                    ))}
+                  </div>
+                  <button type="button" disabled={ocupado} onClick={() => alterar({ acao: 'dados', dados: end }, 'Endereço atualizado.')} className={botao}>
+                    Salvar endereço
+                  </button>
+                </>
+              )}
+            </Secao>
+
             <Secao titulo="Plano e situação">
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs text-slate-500">
@@ -390,10 +534,54 @@ function PainelClinica({ id, fechar, aoMudar }: { id: string; fechar: () => void
               </div>
             </Secao>
 
+            <Secao titulo="Inteligência artificial">
+              {!d.ia.configurada && (
+                <p className="text-xs text-amber-700">Aplique a migration 20270102_ia_controle_clinica.sql no Supabase para ligar/desligar e limitar.</p>
+              )}
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={d.ia.ativa}
+                  disabled={ocupado || !d.ia.configurada}
+                  onChange={(e) => alterar({ acao: 'ia', ativa: e.target.checked }, e.target.checked ? 'IA ligada.' : 'IA desligada.')}
+                />
+                IA liberada para esta clínica
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  placeholder="padrão (500)"
+                  value={limiteIA}
+                  onChange={(e) => setLimiteIA(e.target.value)}
+                  className={`${campo} w-28`}
+                  aria-label="Limite de chamadas de IA por dia"
+                />
+                <button
+                  type="button"
+                  disabled={ocupado || !d.ia.configurada}
+                  onClick={() => alterar({ acao: 'ia', limite: limiteIA.trim() === '' ? null : Number(limiteIA) }, 'Limite atualizado.')}
+                  className={botao}
+                >
+                  Salvar limite por dia
+                </button>
+              </div>
+              <p className="text-xs text-slate-500">
+                Últimas 24 h: {d.ia.uso.ultimas24h.ok} chamadas ok, {d.ia.uso.ultimas24h.erros} com erro · 30 dias: {d.ia.uso.ultimos30dias.ok} ok,{' '}
+                {d.ia.uso.ultimos30dias.erros} erros, {d.ia.uso.ultimos30dias.tokensEntrada + d.ia.uso.ultimos30dias.tokensSaida} tokens
+              </p>
+              {Object.keys(d.ia.uso.porFuncao).length > 0 && (
+                <p className="text-xs text-slate-400">
+                  {Object.entries(d.ia.uso.porFuncao).map(([f, n]) => `${f.replace(/_/g, ' ')}: ${n}`).join(' · ')}
+                </p>
+              )}
+            </Secao>
+
             <Secao titulo={`Equipe (${d.equipe.length})`}>
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
                 {d.equipe.map((m) => (
-                  <li key={m.user_id} className="p-2.5 flex items-center justify-between gap-2">
+                  <li key={m.user_id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm text-slate-800 truncate">{m.email ?? m.user_id}</p>
                       <p className="text-xs text-slate-400">último acesso {data(m.ultimo_acesso)}</p>
@@ -422,9 +610,97 @@ function PainelClinica({ id, fechar, aoMudar }: { id: string; fechar: () => void
                         {m.ativo ? 'Bloquear' : 'Liberar'}
                       </button>
                     </div>
+                    <div className="basis-full flex flex-wrap items-center gap-3 text-xs">
+                      <button type="button" disabled={ocupado} onClick={() => setNovaSenha(novaSenha?.userId === m.user_id ? null : { userId: m.user_id, senha: '' })} className="text-slate-600 hover:underline">
+                        Nova senha
+                      </button>
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() => window.confirm('Remover o 2FA de ' + (m.email ?? 'este usuário') + '? Ele cadastra de novo no próximo acesso.') && equipeAcao({ acao: 'fator', userId: m.user_id }, '2FA removido.')}
+                        className="text-slate-600 hover:underline"
+                      >
+                        Zerar 2FA
+                      </button>
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() => window.confirm('Remover ' + (m.email ?? 'este usuário') + ' da clínica? A conta de login não é apagada.') && equipeAcao({ acao: 'remover', userId: m.user_id }, 'Removido da clínica.')}
+                        className="text-red-600 hover:underline"
+                      >
+                        Remover da clínica
+                      </button>
+                    </div>
+                    {novaSenha?.userId === m.user_id && (
+                      <div className="basis-full flex items-center gap-2">
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={novaSenha.senha}
+                          onChange={(e) => setNovaSenha({ userId: m.user_id, senha: e.target.value })}
+                          placeholder="senha provisória"
+                          className={`${campo} flex-1`}
+                          aria-label="Senha provisória"
+                        />
+                        <button type="button" disabled={ocupado} onClick={() => equipeAcao({ acao: 'senha', userId: m.user_id, senha: novaSenha.senha }, 'Senha provisória definida. A pessoa troca no próximo acesso.')} className={botao}>
+                          Definir
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2">
+                <p className="text-xs font-semibold text-slate-600">Cadastrar membro</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <input value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} placeholder="Nome" className={campo} aria-label="Nome do novo membro" />
+                  <input type="email" value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })} placeholder="E-mail" className={campo} aria-label="E-mail do novo membro" />
+                  <select value={novo.papel} onChange={(e) => setNovo({ ...novo, papel: e.target.value })} className={campo} aria-label="Papel do novo membro">
+                    {PAPEIS.map((p) => <option key={p} value={p}>{NOMES_PAPEL[p]}</option>)}
+                  </select>
+                  <input type="text" autoComplete="off" value={novo.senha} onChange={(e) => setNovo({ ...novo, senha: e.target.value })} placeholder="Senha provisória" className={campo} aria-label="Senha provisória do novo membro" />
+                </div>
+                <button type="button" disabled={ocupado} onClick={() => equipeAcao({ acao: 'criar', ...novo }, 'Membro cadastrado.')} className={botao}>
+                  Cadastrar
+                </button>
+              </div>
+            </Secao>
+
+            <Secao titulo="Integrações">
+              <p className="text-xs text-slate-500">Chaves da API, webhook e robô de atendimento desta clínica.</p>
+              <Link href={`/integracoes?clinica=${id}`} className={`${botao} inline-flex items-center gap-1.5`}>
+                Abrir integrações
+              </Link>
+            </Secao>
+
+            <Secao titulo="Visão de suporte (somente leitura)">
+              <p className="text-xs text-slate-500">Agenda e números gerais. Sem prontuário, anamnese, exames, contato ou financeiro de paciente. Cada abertura fica no histórico com o motivo.</p>
+              <div className="flex gap-2">
+                <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (ex.: chamado 123, agenda vazia)" className={`${campo} flex-1`} aria-label="Motivo do acesso de suporte" />
+                <button type="button" disabled={ocupado || motivo.trim().length < 8} onClick={abrirSuporte} className={botao}>
+                  Abrir
+                </button>
+              </div>
+              {visao && (
+                <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2 text-xs text-slate-600">
+                  <p>
+                    {visao.pacientes.ativos} pacientes ativos · {visao.pacientes.arquivados} arquivados · {visao.profissionais} profissionais
+                  </p>
+                  <p>
+                    Agenda ({visao.agenda.janela}): {Object.entries(visao.agenda.porStatus).map(([k, n]) => `${k} ${n}`).join(' · ') || 'vazia'}
+                  </p>
+                  <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                    {visao.agenda.consultas.map((c, i) => (
+                      <li key={i} className="py-1">
+                        {c.data} {String(c.hora_inicio).slice(0, 5)} · {c.paciente_nome} · {c.procedimento} · {c.prestador} · {c.status}
+                      </li>
+                    ))}
+                  </ul>
+                  <button type="button" onClick={() => { setVisao(null); setMotivo(''); }} className="font-semibold text-slate-600 hover:underline">
+                    Fechar visão
+                  </button>
+                </div>
+              )}
             </Secao>
 
             <Secao titulo="Backup">

@@ -12,9 +12,10 @@ import {
   Settings,
   UserPlus,
   CalendarPlus,
-  ShieldCheck,
   RotateCw,
+  CircleHelp,
   type LucideIcon,
+  Plug,
 } from 'lucide-react';
 import { ProteseDentaria } from '@/components/icones/ProteseDentaria';
 import { planoLibera, type Plano, type Recurso } from '@/lib/planos';
@@ -43,7 +44,6 @@ export const GRUPOS_MENU: GrupoMenu[] = [
       { href: '/pacientes', rotulo: 'Pacientes', descricao: 'Cadastro, prontuário e odontograma', icone: Users, sinonimos: 'prontuario ficha odontograma' },
       { href: '/retornos', rotulo: 'Retornos', descricao: 'Quem precisa voltar e ainda não marcou', icone: RotateCw, sinonimos: 'recall revisao profilaxia manutencao' },
       { href: '/protese', rotulo: 'Prótese', descricao: 'Trabalhos no laboratório', icone: ProteseDentaria, sinonimos: 'laboratorio coroa protetico envio' },
-      { href: '/assinatura-digital', rotulo: 'Assinatura digital', descricao: 'Assinar com e-CPF / e-CNPJ (ICP-Brasil)', icone: ShieldCheck, sinonimos: 'certificado e-cpf ecpf ecnpj icp birdid assinar pdf' },
       { href: '/exames', rotulo: 'Imagens/iDoc', descricao: 'Radiografias, fotos e documentos', icone: ScanLine, sinonimos: 'raio x exames idoc fotos' },
     ],
   },
@@ -68,6 +68,8 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     titulo: 'Configurações',
     itens: [
       { href: '/cadastros', rotulo: 'Cadastros', descricao: 'Profissionais, convênios e anamnese', icone: Settings, sinonimos: 'profissionais convenios anamnese configuracoes' },
+      { href: '/integracoes', rotulo: 'Robô de atendimento', descricao: 'Robô que marca consultas (OpenBot) e integrações', icone: Plug, sinonimos: 'robo robô integracoes integrações api openbot ia inteligencia artificial whatsapp bot n8n make webhook gemini mcp', recurso: 'api' },
+      { href: '/ajuda', rotulo: 'Ajuda', descricao: 'Dúvidas comuns e contato', icone: CircleHelp, sinonimos: 'duvidas suporte contato critica comentario' },
     ],
   },
 ];

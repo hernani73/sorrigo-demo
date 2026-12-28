@@ -23,9 +23,9 @@ describe('montarRegistrosProcedimento', () => {
     expect(r.valor).toBe(0);
     expect(r.profissional_id).toBe('x');
   });
-  it('boca toda: um registro no dente 11, dente inteiro', () => {
+  it('boca toda: um registro sem dente (vazio), dente inteiro', () => {
     const rs = montarRegistrosProcedimento({ ...base, bocaToda: true, dentes: [], faces: [] });
-    expect(rs).toEqual([expect.objectContaining({ numero_dente: 11, face: 'Dente Inteiro' })]);
+    expect(rs).toEqual([expect.objectContaining({ numero_dente: null, face: 'Dente Inteiro' })]);
   });
   it('valor inválido vira zero', () => {
     expect(montarRegistrosProcedimento({ ...base, valor: 'abc' })[0].valor).toBe(0);

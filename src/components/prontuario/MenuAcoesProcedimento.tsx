@@ -30,7 +30,7 @@ export function posicaoDoClique(e: React.MouseEvent, reg: OdontogramaRegistro): 
 }
 
 /**
- * Menu de ações do tratamento, aberto com o clique esquerdo na linha do procedimento:
+ * Menu de ações do tratamento, aberto com o clique (esquerdo ou direito) na linha do procedimento:
  * alterar, detalhes técnicos, mudar status e excluir.
  */
 export function MenuAcoesProcedimento({

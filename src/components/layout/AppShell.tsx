@@ -8,6 +8,7 @@ import {
   ChevronDown,
   DatabaseBackup,
   CreditCard,
+  GraduationCap,
   LogOut,
   Menu,
   Pin,
@@ -30,6 +31,8 @@ import {
   type ItemMenu,
 } from './navegacao';
 import { FaixaAssinatura } from './FaixaAssinatura';
+import { FaixaTermos } from './FaixaTermos';
+import { Tutorial } from './Tutorial';
 import { Modal } from '@/components/ui/Modal';
 
 // O menu lateral fica só com ícones e abre por cima do conteúdo ao passar o mouse.
@@ -220,11 +223,13 @@ function BotaoNovo({ plano, lateral, recolhido }: { plano: Plano | null; lateral
 function MenuUsuario({
   usuario,
   onSair,
+  onTutorial,
   lateral,
   recolhido,
 }: {
   usuario: Usuario | null;
   onSair: () => void;
+  onTutorial: () => void;
   lateral?: boolean;
   recolhido?: boolean;
 }) {
@@ -322,12 +327,25 @@ function MenuUsuario({
           >
             <CreditCard size={14} /> Assinatura e plano
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setAberto(false);
+              onTutorial();
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-slate-700 hover:bg-marca-50 hover:text-marca-800"
+          >
+            <GraduationCap size={14} /> Tutorial
+          </button>
           <div className="flex items-center gap-3 px-2.5 py-2 text-[12px] text-slate-500 border-t border-slate-100 mt-1">
             <a href="/termos" target="_blank" rel="noopener noreferrer" className="hover:text-marca-700 hover:underline">
               Termos de Uso
             </a>
             <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="hover:text-marca-700 hover:underline">
               Privacidade (LGPD)
+            </a>
+            <a href="/status" target="_blank" rel="noopener noreferrer" className="hover:text-marca-700 hover:underline">
+              Status
             </a>
           </div>
           <button
@@ -353,6 +371,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [plano, setPlano] = useState<Plano | null>(null);
+  const [tutorialAberto, setTutorialAberto] = useState(false);
+  const [passoTutorial, setPassoTutorial] = useState(0);
+  // Primeiro acesso da pessoa: ainda não há a marca `tutorial_visto` na conta.
+  const [primeiroAcesso, setPrimeiroAcesso] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -363,6 +385,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         nome: String(meta.nome || meta.full_name || meta.name || ''),
         email: u.email ?? '',
       });
+      if (!meta.tutorial_visto) setPrimeiroAcesso(true);
     });
     planoAtual().then(setPlano);
   }, []);
@@ -386,6 +409,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', atalho);
     return () => window.removeEventListener('keydown', atalho);
   }, []);
+
+  // Grava na conta (vale em qualquer aparelho) que o tutorial já foi mostrado.
+  function fecharTutorial(concluiu: boolean) {
+    setTutorialAberto(false);
+    if (concluiu) setPassoTutorial(0);
+    if (!primeiroAcesso) return;
+    setPrimeiroAcesso(false);
+    supabase.auth.updateUser({ data: { tutorial_visto: true } }).then(({ error }) => {
+      if (error) console.error('Tutorial: não foi possível registrar', error);
+    });
+  }
 
   if (pathname === '/login' || pathname === '/desenvolvedor' || pathname === '/desenvolvedor/backup' || ehRotaPublica(pathname)) {
     return <>{children}</>;
@@ -462,7 +496,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <MenuLateral pathname={pathname} recolhido={!expandido} plano={plano} onNavegar={() => setSobreMenu(false)} />
           <div className="hidden baixa:block px-2.5 py-1 border-t border-menu-borda">
-            <MenuUsuario usuario={usuario} onSair={sair} lateral recolhido={!expandido} />
+            <MenuUsuario usuario={usuario} onSair={sair} onTutorial={() => setTutorialAberto(true)} lateral recolhido={!expandido} />
           </div>
           <button
             type="button"
@@ -535,12 +569,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2 md:ml-auto">
             <BotaoNovo plano={plano} />
-            <MenuUsuario usuario={usuario} onSair={sair} />
+            <MenuUsuario usuario={usuario} onSair={sair} onTutorial={() => setTutorialAberto(true)} />
           </div>
         </header>
 
         <main className="flex-1 overflow-auto bg-white pb-16 md:pb-0">
           <FaixaAssinatura />
+          <FaixaTermos />
           {pathname === '/agenda' && (
             <div className="border-b border-slate-200 bg-white px-3 py-2 sm:px-5">
               <button
@@ -588,6 +623,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="text-[12px]">Mais</span>
         </button>
       </nav>
+
+      {/* Abre sozinho só numa tela do menu (não na verificação em duas etapas nem na troca de senha). */}
+      {(tutorialAberto || (primeiroAcesso && tela)) && (
+        <Tutorial plano={plano} passo={passoTutorial} onPasso={setPassoTutorial} onFechar={fecharTutorial} />
+      )}
 
       {buscaAberta && <BuscaGlobal onFechar={() => setBuscaAberta(false)} />}
     </div>

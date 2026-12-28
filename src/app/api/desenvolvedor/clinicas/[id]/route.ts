@@ -8,6 +8,7 @@ import {
   bloqueioExclusao,
   idValido,
   novoFimDoTeste,
+  resumirUsoIA,
   validarAcao,
   type AcaoClinica,
 } from '@/lib/adminClinicas';
@@ -57,6 +58,24 @@ export async function GET(request: Request, { params }: Contexto) {
     .maybeSingle();
   if (!clinica) return NextResponse.json({ erro: 'clínica não encontrada' }, { status: 404 });
 
+  // IA: tolerante a erro, para o painel abrir mesmo antes da migration 20270102 ser aplicada.
+  const desde30 = new Date(Date.now() - 30 * 24 * 60 * 60_000).toISOString();
+  const enderecoRes = await supabase
+    .from('clinicas')
+    .select('cep, endereco, numero, complemento, bairro, cidade, uf')
+    .eq('id', id)
+    .maybeSingle();
+  const [iaConfig, iaUsos] = await Promise.all([
+    supabase.from('clinicas').select('ia_ativa, ia_limite_diario').eq('id', id).maybeSingle(),
+    supabase
+      .from('ia_usos')
+      .select('funcao, status, tokens_entrada, tokens_saida, criado_em')
+      .eq('clinica_id', id)
+      .gte('criado_em', desde30)
+      .order('criado_em', { ascending: false })
+      .limit(10000),
+  ]);
+
   const [membros, acoes, backups] = await Promise.all([
     supabase.from('clinica_usuarios').select('user_id, papel, ativo').eq('clinica_id', id),
     supabase
@@ -97,6 +116,13 @@ export async function GET(request: Request, { params }: Contexto) {
       assinatura: mp_preapproval_id
         ? { id: mp_preapproval_id, status_mp: ass?.status ?? 'indisponível' }
         : null,
+      endereco: enderecoRes.error ? null : enderecoRes.data,
+      ia: {
+        configurada: !iaConfig.error,
+        ativa: iaConfig.data?.ia_ativa !== false,
+        limite_diario: iaConfig.data?.ia_limite_diario ?? null,
+        uso: resumirUsoIA(iaUsos.data ?? []),
+      },
       equipe,
       acoes: acoes.data ?? [],
       ultimo_backup: backups.data?.[0]?.em ?? null,
@@ -146,6 +172,17 @@ export async function PATCH(request: Request, { params }: Contexto) {
     const r = await supabase.from('clinicas').update(mudanca).eq('id', id);
     erro = r.error?.message ?? null;
     detalhes = { dias: acao.dias, novo_fim: fim.toISOString(), status: mudanca.status ?? clinica.status };
+  } else if (acao.acao === 'dados') {
+    const r = await supabase.from('clinicas').update(acao.dados).eq('id', id);
+    erro = r.error?.message ?? null;
+    detalhes = { campos: Object.keys(acao.dados) };
+  } else if (acao.acao === 'ia') {
+    const mudanca: Record<string, unknown> = {};
+    if (acao.ativa !== undefined) mudanca.ia_ativa = acao.ativa;
+    if (acao.limite !== undefined) mudanca.ia_limite_diario = acao.limite;
+    const r = await supabase.from('clinicas').update(mudanca).eq('id', id);
+    erro = r.error?.message ?? null;
+    detalhes = mudanca;
   } else {
     const mudanca: Record<string, unknown> = {};
     if (acao.ativo !== undefined) mudanca.ativo = acao.ativo;

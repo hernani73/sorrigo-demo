@@ -14,6 +14,7 @@ export default function config(phase: string): NextConfig {
   //   - *.supabase.co  → API, Realtime (wss) e imagens via link assinado (fotos/exames)
   //   - cdn.jsdelivr.net → WASM do @mediapipe/tasks-vision (detector de rosto)
   //   - storage.googleapis.com → modelo .tflite do detector de rosto
+  //   - huggingface.co e *.hf.co → modelos do MobileSAM ("Um dente"); o download redireciona entre esses domínios
   // Observações:
   //   - 'unsafe-inline' em script/style é necessário para a hidratação do Next sem nonce.
   //   - 'wasm-unsafe-eval' é exigido pelo WASM do MediaPipe (produção).
@@ -31,7 +32,7 @@ export default function config(phase: string): NextConfig {
     "style-src 'self' 'unsafe-inline' https://*.memed.com.br",
     `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${ehDesenvolvimento ? " 'unsafe-eval'" : ""} https://cdn.jsdelivr.net https://*.memed.com.br`,
     "worker-src 'self' blob:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net https://storage.googleapis.com https://*.memed.com.br",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net https://storage.googleapis.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.memed.com.br",
     // Memed (prescrição digital): módulo carregado por script, com janela interna (iframe).
     "frame-src https://*.memed.com.br",
   ].join("; ");

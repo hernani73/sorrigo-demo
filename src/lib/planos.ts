@@ -11,7 +11,7 @@ export const NOMES_PLANO: Record<Plano, string> = {
 // Recursos que o plano Essencial não inclui (ver hernanisouza.com.br/sorrigo
 // seção #planos) — liberados a partir do Consultório. Mesma restrição vale
 // no banco (RLS, migração fase5_gating_por_plano).
-export type Recurso = 'crm' | 'financeiro' | 'comissoes' | 'estoque' | 'relatorios';
+export type Recurso = 'crm' | 'financeiro' | 'comissoes' | 'estoque' | 'relatorios' | 'api';
 
 const PLANOS_QUE_LIBERAM: Record<Recurso, Plano[]> = {
   crm: ['consultorio', 'sistema_site'],
@@ -19,6 +19,7 @@ const PLANOS_QUE_LIBERAM: Record<Recurso, Plano[]> = {
   comissoes: ['consultorio', 'sistema_site'],
   estoque: ['consultorio', 'sistema_site'],
   relatorios: ['consultorio', 'sistema_site'],
+  api: ['consultorio', 'sistema_site'],
 };
 
 export function planoLibera(plano: Plano | null | undefined, recurso: Recurso): boolean {

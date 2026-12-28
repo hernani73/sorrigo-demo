@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { ContatoPrivacidade, PaginaLegal } from '@/components/legal/PaginaLegal';
+import { CPF_RESPONSAVEL, ENDERECO_SORRIGO, RESPONSAVEL_SORRIGO } from '@/lib/legal';
 
 export const metadata: Metadata = { title: 'Política de Privacidade — SorriGo' };
 
@@ -15,6 +16,10 @@ export default function PrivacidadePage() {
 
       <section>
         <h2>1. Quem é quem</h2>
+        <p className="mb-2">
+          SorriGo é o nome do serviço oferecido por {RESPONSAVEL_SORRIGO}, pessoa física, CPF {CPF_RESPONSAVEL},{' '}
+          {ENDERECO_SORRIGO}. Contato: <ContatoPrivacidade />.
+        </p>
         <ul>
           <li>
             <strong>A clínica</strong> que usa o SorriGo é a <strong>controladora</strong> dos dados dos seus pacientes
@@ -46,6 +51,10 @@ export default function PrivacidadePage() {
           <li>
             <strong>Dados de saúde (sensíveis, art. 5º, II):</strong> anamnese, alergias, odontograma, evolução e
             procedimentos, exames, radiografias e fotografias, prescrições e documentos assinados.
+          </li>
+          <li>
+            <strong>Contatos interessados (CRM):</strong> nome, contato e histórico de atendimento de pessoas que
+            procuraram a clínica e ainda não são pacientes, inseridos pela clínica.
           </li>
           <li>
             <strong>Registros técnicos:</strong> histórico de alterações do prontuário (quem, quando, antes e depois),
@@ -84,17 +93,32 @@ export default function PrivacidadePage() {
         <h2>4. Com quem os dados são compartilhados</h2>
         <p>Para funcionar, o SorriGo usa fornecedores (suboperadores), que só tratam os dados para prestar o serviço:</p>
         <ul>
-          <li>Supabase — banco de dados, autenticação e armazenamento de arquivos;</li>
-          <li>Vercel — hospedagem do sistema;</li>
-          <li>Resend — envio de e-mails (lembretes, orçamentos, avisos);</li>
+          <li>Supabase — banco de dados, autenticação e armazenamento de arquivos, em servidores em São Paulo (Brasil);</li>
+          <li>Vercel — hospedagem do sistema, com processamento em São Paulo (Brasil) e entrega das páginas pela rede global da Vercel;</li>
+          <li>Resend — envio de e-mails (lembretes, orçamentos, avisos), com servidores nos Estados Unidos;</li>
+          <li>
+            Google (API Gemini) — recursos de inteligência artificial de apoio à equipe (resumo de anamnese, sugestão de
+            evolução, mensagens ao paciente), com servidores no exterior. Antes do envio, o SorriGo retira CPF, telefone,
+            e-mail e sobrenomes; as respostas são sugestões, revisadas por uma pessoa, e nenhuma decisão é tomada
+            automaticamente;
+          </li>
           <li>Mercado Pago — assinatura do plano e boletos;</li>
           <li>Memed — prescrição digital, quando a clínica ativa essa integração;</li>
           <li>Serviços de assinatura digital ICP-Brasil (certificado em nuvem), quando a clínica os utiliza.</li>
         </ul>
         <p className="mt-2">
-          Alguns desses fornecedores mantêm servidores fora do Brasil. Essa transferência internacional (art. 33) ocorre
-          para prestar o serviço contratado, com fornecedores que adotam medidas de segurança e garantias contratuais.
-          Também podem ser compartilhados dados com autoridades quando a lei exigir.
+          Integrações escolhidas pela clínica: quando a clínica cria uma chave de API ou configura um webhook para conectar
+          assistentes de IA ou automações (por exemplo OpenBot, Gemini, n8n ou Make), essas ferramentas recebem os dados de
+          agenda e o cadastro básico dos pacientes (nome, telefone, e-mail, data de nascimento e CPF parcial), nunca o
+          prontuário. Elas são contratadas pela própria clínica, que responde por esse uso. Cada acesso pela API fica
+          registrado e a chave pode ser revogada a qualquer momento.
+        </p>
+        <p className="mt-2">
+          O banco de dados e os arquivos ficam guardados no Brasil. Há tratamento fora do país no envio de e-mails (Resend, Estados Unidos: nome do paciente, data da consulta e
+          valores de orçamento), nos recursos de inteligência artificial (Google, com dados já sem identificadores diretos) e pode haver no suporte técnico dos fornecedores com sede no exterior. Essa
+          transferência internacional (art. 33) ocorre para prestar o serviço contratado, conforme os termos de
+          tratamento de dados de cada fornecedor. Também podem ser compartilhados dados com autoridades quando a lei
+          exigir.
         </p>
       </section>
 
@@ -152,20 +176,26 @@ export default function PrivacidadePage() {
             Histórico de alterações do prontuário, registro de quem abriu ou exportou cada prontuário e registro das ações
             de suporte e backup.
           </li>
+          <li>
+            Quem perder o celular do autenticador pede a redefinição pelo contato desta política; a identidade é
+            confirmada antes.
+          </li>
           <li>Saída automática depois de horas sem uso do sistema.</li>
           <li>Links públicos (orçamento, confirmação de consulta) usam códigos aleatórios e não são indexados por buscadores.</li>
         </ul>
         <p className="mt-2">
-          <strong>Incidentes:</strong> em caso de incidente de segurança com dados pessoais, o SorriGo avisa a clínica
-          sem demora, para que ela comunique a ANPD e os titulares afetados no prazo de 3 dias úteis, conforme o art. 48
-          da LGPD e a Resolução CD/ANPD nº 15/2024.
+          <strong>Incidentes:</strong> ao tomar conhecimento de incidente de segurança que envolva dados da clínica, o
+          SorriGo a avisa sem demora. Se o incidente puder causar risco ou dano relevante, a clínica comunica a ANPD e
+          os titulares afetados em 3 dias úteis (art. 48 da LGPD e Resolução CD/ANPD nº 15/2024), prazo contado em
+          dobro para agentes de pequeno porte nos casos da Resolução CD/ANPD nº 2/2022.
         </p>
       </section>
 
       <section>
         <h2>8. Encarregado (canal de privacidade)</h2>
         <p>
-          Dúvidas, pedidos e reclamações sobre dados pessoais no SorriGo: <ContatoPrivacidade />. Cada clínica também
+          Encarregado pelo SorriGo: {RESPONSAVEL_SORRIGO}. Dúvidas, pedidos e reclamações sobre dados pessoais:{' '}
+          <ContatoPrivacidade />. Cada clínica também
           deve divulgar o seu próprio encarregado ou canal de contato aos pacientes.
         </p>
       </section>
@@ -175,8 +205,9 @@ export default function PrivacidadePage() {
         <p>
           Usamos apenas o armazenamento do navegador estritamente necessário para manter sua sessão de login e, na
           assinatura digital, um cookie temporário de segurança. Não usamos cookies de publicidade nem ferramentas de
-          rastreamento. Alguns recursos (como a detecção de rosto na edição de imagens) carregam arquivos de serviços de
-          terceiros (jsDelivr e Google), sem enviar dados do paciente.
+          rastreamento. Alguns recursos (como a detecção de rosto e de dentes na edição de imagens) carregam arquivos de
+          serviços de terceiros (jsDelivr, Google e Hugging Face), sem enviar dados do paciente. O preenchimento de
+          endereço pelo CEP consulta o serviço ViaCEP, que recebe apenas o CEP.
         </p>
       </section>
 

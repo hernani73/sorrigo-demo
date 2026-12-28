@@ -44,6 +44,7 @@ interface DadosPainel {
   orcValorAprovado: number;
   orcAguardando: number;
   novosPacientes: number;
+  inicioMes: string;
   estoqueBaixo: { nome: string; quantidade: number; unidade: string }[];
   serie: { rotulo: string; receita: number; despesa: number }[];
   aniversariantes: { id: string; nome: string; telefone: string | null }[];
@@ -99,7 +100,7 @@ async function carregarPainel(): Promise<DadosPainel> {
     supabase.from('profissionais').select('id, nome, cor, padrao'),
     supabase.from('orcamentos').select('status, total').gte('criado_em', `${inicio}T00:00:00-03:00`).lt('criado_em', `${fimMaisUm}T00:00:00-03:00`),
     supabase.from('orcamentos').select('id', { count: 'exact', head: true }).eq('status', 'ENVIADO'),
-    supabase.from('pacientes').select('id', { count: 'exact', head: true }).gte('criado_em', `${inicio}T00:00:00-03:00`),
+    supabase.from('pacientes').select('id', { count: 'exact', head: true }).is('id_easydental', null).gte('criado_em', `${inicio}T00:00:00-03:00`),
     supabase.from('estoque_itens').select('nome, quantidade, quantidade_minima, unidade').eq('ativo', true),
     buscarTodos<{ id: string; nome: string; telefone: string | null; data_nascimento: string }>((de, ate) =>
       supabase.from('pacientes').select('id, nome, telefone, data_nascimento').not('data_nascimento', 'is', null).is('arquivado_em', null).order('id').range(de, ate)
@@ -152,12 +153,12 @@ async function carregarPainel(): Promise<DadosPainel> {
   return {
     hoje: (resHoje.data as Agendamento[] | null) ?? [],
     amanhaSemConfirmacao: ((resAmanha.data as { procedimento: string }[] | null) ?? []).filter(
-      (a) => !a.procedimento.startsWith('COMPROMISSO')
+      (a) => !(a.procedimento ?? '').startsWith('COMPROMISSO')
     ).length,
     receitaMes: mesAtual.receita,
     despesaMes: mesAtual.despesa,
-    aReceber: resPendentes.data.filter((l) => l.tipo === 'RECEITA').reduce((s, l) => s + Number(l.valor || 0), 0),
-    aPagar: resPendentes.data.filter((l) => l.tipo === 'DESPESA').reduce((s, l) => s + Number(l.valor || 0), 0),
+    aReceber: resPendentes.data.filter((l) => l.tipo === 'RECEITA' && l.data_vencimento >= inicio).reduce((s, l) => s + Number(l.valor || 0), 0),
+    aPagar: resPendentes.data.filter((l) => l.tipo === 'DESPESA' && l.data_vencimento >= inicio).reduce((s, l) => s + Number(l.valor || 0), 0),
     aPagarVencido: resPendentes.data
       .filter((l) => l.tipo === 'DESPESA' && l.data_vencimento < hojeISO)
       .reduce((s, l) => s + Number(l.valor || 0), 0),
@@ -168,6 +169,7 @@ async function carregarPainel(): Promise<DadosPainel> {
     orcValorAprovado: aprovados.reduce((s, o) => s + Number(o.total || 0), 0),
     orcAguardando: resAguardando.count ?? 0,
     novosPacientes: resNovos.count ?? 0,
+    inicioMes: inicio,
     estoqueBaixo: estoque
       .filter((i) => Number(i.quantidade_minima) > 0 && Number(i.quantidade) <= Number(i.quantidade_minima))
       .map((i) => ({ nome: i.nome, quantidade: Number(i.quantidade), unidade: i.unidade })),
@@ -228,7 +230,7 @@ export default function PainelPage() {
   if (erro) return <div className="p-6 text-sm text-rose-700">Erro ao carregar o painel: {erro}</div>;
   if (!dados) return <Carregando texto="Carregando painel..." className="p-6 text-sm text-slate-400" />;
 
-  const consultasHoje = dados.hoje.filter((a) => !a.procedimento.startsWith('COMPROMISSO'));
+  const consultasHoje = dados.hoje.filter((a) => !(a.procedimento ?? '').startsWith('COMPROMISSO'));
   const confirmadasHoje = consultasHoje.filter((a) => a.status === 'CONFIRMADO' || a.status === 'ATENDIDO').length;
   const pendentesHoje = consultasHoje.filter((a) => a.status === 'AGENDADO').length;
   const desmarcadasHoje = consultasHoje.filter((a) => a.status === 'DESMARCADO').length;
@@ -346,6 +348,7 @@ export default function PainelPage() {
           detalhe={`${conversao}% de conversão • ${moeda(dados.orcValorAprovado)}`}
           icone={FileText}
           cor="bg-violet-50 text-violet-600"
+          href={`/orcamentos?mes=${dados.inicioMes}`}
         />
         <Cartao
           titulo="Aguardando resposta"
@@ -360,7 +363,7 @@ export default function PainelPage() {
           detalhe="Cadastrados neste mês"
           icone={UserPlus}
           cor="bg-marca-50 text-marca-600"
-          href="/pacientes"
+          href={`/pacientes?novos=${dados.inicioMes}`}
         />
         <Cartao
           titulo="Estoque"

@@ -7,6 +7,8 @@ import { useProfissionais } from '@/lib/gestao';
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
 import { dadosSetAdditionalData, dadosSetPaciente, dadosSetWorkplace, type SexoPaciente } from '@/lib/memed';
 import type { Paciente } from '@/types/database';
+import { AssinarDocumento } from '@/components/AssinarDocumento';
+import { textoReceitaMemed } from '@/lib/memed-assinatura';
 
 type MdHubTipo = {
   command: { send: (modulo: string, comando: string, dados?: unknown) => Promise<unknown> };
@@ -31,6 +33,8 @@ const ID_SCRIPT = 'memed-prescricao-script';
 let scriptDoPrescritor: string | null = null;
 let moduloPronto: Promise<void> | null = null;
 let ouvintesRegistrados = false;
+// Quem está na tela recebe a última receita emitida (o ouvinte da Memed é registrado uma vez só).
+let aoEmitirReceita: ((dados: unknown) => void) | null = null;
 
 function carregarScript(url: string, token: string, aoReceberEventos: () => void): Promise<void> {
   if (document.getElementById(ID_SCRIPT)) {
@@ -116,6 +120,13 @@ export function PrescricaoMemed({ paciente }: { paciente: Paciente }) {
       ativo = false;
     };
   }, []);
+  const [receita, setReceita] = useState<unknown>(null);
+  useEffect(() => {
+    aoEmitirReceita = setReceita;
+    return () => {
+      aoEmitirReceita = null;
+    };
+  }, []);
   const escolhido = profissionalId || ativos.find((p) => p.padrao)?.id || ativos[0]?.id || '';
 
   async function abrir() {
@@ -139,6 +150,7 @@ export function PrescricaoMemed({ paciente }: { paciente: Paciente }) {
       // Eventos obrigatórios: guardar a receita emitida e sinalizar a excluída.
       await carregarScript(corpo.scriptUrl, corpo.token, () => {
         window.MdHub?.event.add('prescricaoImpressa', (p) => {
+          aoEmitirReceita?.(p);
           void chamarApi('POST', '/api/memed/prescricoes', {
             pacienteId: paciente.id,
             profissionalId: escolhido,
@@ -198,6 +210,18 @@ export function PrescricaoMemed({ paciente }: { paciente: Paciente }) {
         </p>
       )}
       {erro && <p className="text-sm text-red-600">{erro}</p>}
+      {receita !== null && (
+        <AssinarDocumento
+          titulo={`Receita Memed - ${paciente.nome}`}
+          cabecalho={[clinica?.nome, ativos.find((p) => p.id === escolhido)?.nome_completo || ativos.find((p) => p.id === escolhido)?.nome].filter(Boolean).join(' - ')}
+          texto={textoReceitaMemed(receita, {
+            paciente: paciente.nome,
+            profissional: ativos.find((p) => p.id === escolhido)?.nome_completo || ativos.find((p) => p.id === escolhido)?.nome,
+            cro: ativos.find((p) => p.id === escolhido)?.cro,
+            clinica: clinica?.nome,
+          })}
+        />
+      )}
     </div>
   );
 }

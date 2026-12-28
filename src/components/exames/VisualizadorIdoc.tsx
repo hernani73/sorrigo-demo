@@ -6,7 +6,7 @@ import { clinicaAtualId } from '@/lib/clinica';
 import { ExameIdoc } from '@/types/database';
 import { Box, Camera, Crop, ExternalLink, Plus, ScanLine, Trash2, Eye, Upload, FileText } from 'lucide-react';
 import { ImgPrivada, LinkPrivado } from '@/components/ArquivoPrivado';
-import { ehAparelhoDeToque, useRecorteFoto } from '@/components/RecorteFoto';
+import { useRecorteFoto } from '@/components/RecorteFoto';
 import { comprimirExameImagem } from '@/lib/exameImagem';
 import { ehArquivoModelo3D } from '@/lib/modelo3d';
 import { dataBR } from '@/lib/formatar';
@@ -67,7 +67,7 @@ export function VisualizadorIdoc({
   const tituloRef = useRef<HTMLInputElement | null>(null);
   // Imagem como veio da câmera/galeria, para poder refazer o recorte.
   const [imagemOriginal, setImagemOriginal] = useState<File | null>(null);
-  const { recortar, recortarAutomatico, modalRecorte } = useRecorteFoto();
+  const { recortar, modalRecorte } = useRecorteFoto();
   const [avisoRecorte, setAvisoRecorte] = useState<string | null>(null);
 
   // Janela "Adquirir imagem" (scanner, radiografia digital, câmera intraoral)
@@ -95,32 +95,27 @@ export function VisualizadorIdoc({
     abrirIdoc();
   }
 
+  // Último arquivo preparado (já recortado/comprimido), para gravar sem esperar o estado.
+  const arquivoPreparadoRef = useRef<File | null>(null);
+
   async function prepararArquivo(recebido: File, daCamera: boolean): Promise<boolean> {
     // PDF segue direto, sem compressão
     if (recebido.type === 'application/pdf') {
       setImagemOriginal(null);
       setAvisoRecorte(null);
+      arquivoPreparadoRef.current = recebido;
       setArquivoSelecionado(recebido);
       return true;
     }
 
-    // Foto da câmera (ou da galeria no celular): recorta o exame/documento sozinho.
-    // No computador o arquivo costuma já vir pronto, então não mexe.
-    let file = recebido;
+    // Sem recorte automático: o recorte é feito à mão, no botão "Recortar" da prévia.
+    const file = recebido;
     setAvisoRecorte(null);
-    if (daCamera || ehAparelhoDeToque()) {
-      const resultado = await recortarAutomatico(recebido, 'DOCUMENTO');
-      file = resultado.arquivo;
-      setAvisoRecorte(
-        resultado.recortou
-          ? 'Recortado automaticamente.'
-          : 'Não encontrei as bordas do exame; foi usada a foto inteira.'
-      );
-    }
 
     try {
       const otimizado = await comprimirExameImagem(file);
       setImagemOriginal(recebido);
+      arquivoPreparadoRef.current = otimizado;
       setArquivoSelecionado(otimizado);
     } catch {
       avisar.erro(
@@ -149,18 +144,18 @@ export function VisualizadorIdoc({
     if (!ok || daCamera) e.target.value = '';
   }
 
-  // Foto tirada pelo atalho do cabeçalho do paciente.
-  useEffect(() => {
-    if (!fotoRecebida) return;
-    onFotoRecebidaUsada?.();
-    const foto = fotoRecebida;
-    void Promise.resolve().then(() => prepararArquivo(foto, true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reage só à foto nova vinda do cabeçalho
-  }, [fotoRecebida]);
-
   async function handleAdicionarExame(e: React.FormEvent) {
     e.preventDefault();
-    if (!titulo.trim()) return;
+    await gravarExame(titulo, arquivoSelecionado);
+  }
+
+  async function gravarExame(
+    tituloFinal: string,
+    arquivoSelecionado: File | null,
+    tipoFinal: typeof tipo = tipo
+  ) {
+    if (!tituloFinal.trim()) return;
+    const titulo = tituloFinal;
 
     setSalvando(true);
     let urlFinalImagem = imagemUrl.trim() || null;
@@ -200,7 +195,7 @@ export function VisualizadorIdoc({
       {
         paciente_id: pacienteId,
         titulo,
-        tipo,
+        tipo: tipoFinal,
         dente_relacionado: dente ? parseInt(dente) : null,
         url_idoc: urlIdoc.trim() || null,
         imagem_url: urlFinalImagem,
@@ -223,8 +218,30 @@ export function VisualizadorIdoc({
     setAvisoRecorte(null);
     if (inputArquivoRef.current) inputArquivoRef.current.value = '';
     if (inputCameraRef.current) inputCameraRef.current.value = '';
+    avisar.sucesso('Exame adicionado ao prontuário.');
     onAtualizar();
   }
+
+  // Foto tirada pelo celular: prepara (recorte/compressão) e grava direto no prontuário.
+  async function fotografarDireto(foto: File) {
+    arquivoPreparadoRef.current = null;
+    const ok = await prepararArquivo(foto, true);
+    if (!ok || !arquivoPreparadoRef.current) return;
+    await gravarExame(
+      `Fotografia ${new Date().toLocaleDateString('pt-BR')}`,
+      arquivoPreparadoRef.current,
+      'DOCUMENTACAO'
+    );
+  }
+
+  // Foto tirada pelo atalho do cabeçalho do paciente.
+  useEffect(() => {
+    if (!fotoRecebida) return;
+    onFotoRecebidaUsada?.();
+    const foto = fotoRecebida;
+    void Promise.resolve().then(() => fotografarDireto(foto));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reage só à foto nova vinda do cabeçalho
+  }, [fotoRecebida]);
 
   async function excluirExame(id: string) {
     const confirmou = await confirmar(
@@ -250,6 +267,25 @@ export function VisualizadorIdoc({
           onConcluir={onAtualizar}
         />
       )}
+      <div className="flex flex-col sm:flex-row gap-3">
+      <label className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-marca-600 hover:bg-marca-700 text-white text-base font-bold px-5 py-3 rounded-xl shadow-sm transition cursor-pointer">
+        <Camera size={24} />
+        Fotografia
+        <span className="hidden sm:inline text-[13px] font-medium text-white/80">
+          tire a foto pelo celular e ela é salva aqui
+        </span>
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => {
+            const arquivo = e.target.files?.item(0);
+            e.target.value = '';
+            if (arquivo) void fotografarDireto(arquivo);
+          }}
+          className="hidden"
+        />
+      </label>
       <button
         type="button"
         onClick={() => setAdquirirAberto(true)}
@@ -261,6 +297,7 @@ export function VisualizadorIdoc({
           Scanner · Radiografia digital · Câmera intraoral
         </span>
       </button>
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-white p-5 rounded-xl border border-slate-200 h-fit">
           <h3 className="font-bold text-slate-800 mb-1">Adicionar Exame / iDoc</h3>

@@ -437,7 +437,7 @@ function ConteudoProntuario() {
   const debito = Math.max(0, totalRealizado - totalPago);
 
   return (
-    <div className="flex flex-col h-full bg-white text-slate-700">
+    <div className="flex flex-col h-full bg-white text-slate-700 curta:overflow-y-auto">
       {modalRecorte}
       <input
         ref={inputCameraRef}
@@ -486,7 +486,7 @@ function ConteudoProntuario() {
                 type="button"
                 onClick={() => setMenuFotoAberto((prev) => !prev)}
                 title="Opções da foto do paciente"
-                className="relative w-14 h-14 baixa:w-10 baixa:h-10 rounded-full bg-slate-100 border border-marca-600/40 flex items-center justify-center overflow-hidden cursor-pointer group"
+                className="relative w-[4.5rem] h-[4.5rem] baixa:w-12 baixa:h-12 rounded-full bg-slate-100 border border-marca-600/40 flex items-center justify-center overflow-hidden cursor-pointer group"
               >
                 {temFotoValida && paciente.foto_url ? (
                    
@@ -497,12 +497,25 @@ function ConteudoProntuario() {
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <User size={28} className="text-slate-400" />
+                  <User size={36} className="text-slate-400" />
                 )}
                 <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
                   <Camera size={16} className="text-white" />
                 </div>
               </button>
+
+              {/* Um único sinal de alerta junto da foto: lista os alertas e abre a anamnese. */}
+              {alertasClinicos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAbaAtiva('anamnese')}
+                  aria-label={`Alertas clínicos: ${alertasClinicos.join('; ')}. Abrir anamnese`}
+                  title={`Alertas clínicos (abrir anamnese):\n• ${alertasClinicos.join('\n• ')}`}
+                  className="absolute -top-1 -right-1 w-6 h-6 baixa:w-5 baixa:h-5 rounded-full bg-red-600 hover:bg-red-700 text-white border-2 border-white flex items-center justify-center shadow-xs"
+                >
+                  <AlertTriangle size={14} />
+                </button>
+              )}
 
               {menuFotoAberto && (
                 <div className="absolute left-0 mt-1.5 w-52 bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-30 text-xs">
@@ -609,15 +622,9 @@ function ConteudoProntuario() {
                   </span>
                 )}
                 {/* ALERTAS DO PACIENTE: na mesma linha do nome */}
-                {(alertasClinicos.length > 0 || debito > 0.009 || (clinico && anamnese === null) ||
+                {(debito > 0.009 || (clinico && anamnese === null) ||
                   (anamnese && anamneseDesatualizada(anamnese))) && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[13px] baixa:text-[12px] font-semibold">
-                    {alertasClinicos.map((a) => (
-                      <button key={a} type="button" onClick={() => setAbaAtiva('anamnese')}
-                        className="inline-flex items-center gap-1 bg-red-50 border border-red-200 text-red-700 px-2 py-0.5 rounded">
-                        <AlertTriangle size={15} /> {a}
-                      </button>
-                    ))}
                     {clinico && anamnese === null && (
                       <button type="button" onClick={() => setAbaAtiva('anamnese')}
                         className="bg-amber-50 border border-amber-300 text-amber-800 px-2 py-0.5 rounded">
@@ -652,6 +659,7 @@ function ConteudoProntuario() {
               onClick={() => {
                 setDenteFocado(null);
                 setAbaAtiva('odontograma');
+                avisar.info('Clique em um dente do odontograma para registrar o procedimento.');
               }}
               aria-label="Iniciar novo procedimento"
               title="Novo procedimento"
@@ -719,7 +727,7 @@ function ConteudoProntuario() {
       <TabPanel
         id={`prontuario-${paciente.id}-panel`}
         rotuladoPor={`prontuario-${paciente.id}-tab-${abaVisivel}`}
-        className={`flex-1 min-h-0 overflow-y-auto ${
+        className={`flex-1 min-h-0 overflow-y-auto curta:flex-none curta:overflow-visible ${
           abaVisivel === 'odontograma' ? 'lg:overflow-hidden' : ''
         }`}
       >

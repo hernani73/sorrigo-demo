@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { MessageCircle } from 'lucide-react';
 import { supabase, buscarTodos } from '@/lib/supabase';
 import { formatarDataISO, formatarTelefoneWhatsApp } from '@/lib/agenda';
+import { ModalMensagemIA } from '@/components/ia/ModalMensagemIA';
+import { gerarMensagemIA } from '@/lib/ia/cliente';
 import { moeda } from '@/lib/gestao';
 import { mensagemRecuperacao, montarRecuperacao, type Oportunidade } from '@/lib/recuperacao';
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
@@ -66,6 +68,7 @@ export function RecuperarPacientes() {
   const [itens, setItens] = useState<Item[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [visiveis, setVisiveis] = useState<Record<string, number>>({});
+  const [iaPara, setIaPara] = useState<{ id: string; telefone: string | null } | null>(null);
   const clinica = useClinicaAtual();
 
   useEffect(() => {
@@ -104,6 +107,14 @@ export function RecuperarPacientes() {
                       </Link>
                       <div>{detalhe(i)}</div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setIaPara({ id: i.paciente_id, telefone: i.paciente.telefone ?? null })}
+                      title="Escrever a mensagem de retorno com IA"
+                      className="inline-flex items-center gap-1 rounded-lg bg-violet-600 hover:bg-violet-700 px-2.5 py-1.5 font-bold text-white"
+                    >
+                      ✨ IA
+                    </button>
                     {telefone && clinica && (
                       <a
                         href={urlWhatsApp(telefone, mensagemRecuperacao(i.motivo, i.paciente.nome, clinica.nome))}
@@ -130,6 +141,14 @@ export function RecuperarPacientes() {
           </section>
         );
       })}
+      {iaPara && (
+        <ModalMensagemIA
+          titulo="Mensagem de retorno"
+          telefone={iaPara.telefone}
+          gerar={(tom) => gerarMensagemIA({ tipo: 'retorno', pacienteId: iaPara.id, tom })}
+          onFechar={() => setIaPara(null)}
+        />
+      )}
     </div>
   );
 }

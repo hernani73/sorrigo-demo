@@ -26,6 +26,8 @@ interface ModalNovoAgendamentoProps {
   unidades: string[];
   /** Paciente já escolhido (ex.: agendar a avaliação de um lead do CRM). */
   pacienteInicial?: { id: string | null; nome: string };
+  /** Diz se o horário cai numa pausa da agenda (ex.: "Almoço"); null = livre. */
+  avisoPausa?: (prestador: string, hora: string, duracao: number) => string | null;
   onFechar: () => void;
   onSalvo: () => void;
 }
@@ -42,6 +44,7 @@ export function ModalNovoAgendamento({
   prestadores,
   unidades,
   pacienteInicial,
+  avisoPausa,
   onFechar,
   onSalvo,
 }: ModalNovoAgendamentoProps) {
@@ -147,6 +150,12 @@ export function ModalNovoAgendamento({
       const agFim = agInicio + (ag.duracao_minutos || 30);
       return novoInicio < agFim && novoFim > agInicio;
     });
+
+    const pausa = categoriaModal === 'paciente' ? avisoPausa?.(prestadorModal, horaModal, duracaoModal) : null;
+    if (pausa) {
+      const confirmou = await confirmar(`Atenção: este horário está reservado para "${pausa}". Deseja agendar mesmo assim?`);
+      if (!confirmou) return;
+    }
 
     if (conflito) {
       const confirmou = await confirmar(

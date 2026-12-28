@@ -72,6 +72,12 @@ function useTabela<T>(tabela: string, ordem: string) {
 // Referência fixa enquanto carrega, para não disparar efeitos a cada render.
 const SEM_ITENS: never[] = [];
 
+/** Pausas e fechamentos da agenda (almoço, férias...). Antes da migração 20261215: lista vazia. */
+export function usePausasAgenda() {
+  const { itens, ...resto } = useTabela<import('@/lib/pausasAgenda').Pausa>('agenda_pausas', 'criado_em');
+  return { pausas: itens, ...resto };
+}
+
 export function useProfissionais() {
   const { itens, ...resto } = useTabela<Profissional>('profissionais', 'nome');
   return { profissionais: itens, ...resto };
@@ -175,6 +181,8 @@ export interface ItemOrcamento {
 export type StatusOrcamento = 'RASCUNHO' | 'ENVIADO' | 'APROVADO' | 'RECUSADO';
 
 export interface Orcamento {
+  /** Orçamento aprovado já pago por inteiro: não entra no saldo a receber do paciente. */
+  quitado_em?: string | null;
   id: string;
   numero: number;
   paciente_id: string;

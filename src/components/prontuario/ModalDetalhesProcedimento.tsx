@@ -226,11 +226,26 @@ interface ModalProps {
 
 // ---------------------------------------------------------------------------
 
+/** ISO -> valor de <input type="datetime-local"> no horário local. */
+function paraCampoData(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Valor de <input type="datetime-local"> -> ISO (vazio ou inválido devolve null). */
+function deCampoData(valor: string): string | null {
+  const d = new Date(valor);
+  return valor && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
+}
+
 function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
   const titulo = extrairDadosProcedimento(registro).titulo;
   const semColuna = semColunaDetalhes(registro);
   const [dados, setDados] = useState<DetalhesEndodontia>(() => endodontiaInicial(registro));
   const [novaNota, setNovaNota] = useState('');
+  const [novaData, setNovaData] = useState(() => paraCampoData(new Date().toISOString()));
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -251,9 +266,17 @@ function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
     const autor = data.session?.user.email ?? null;
     setDados((d) => ({
       ...d,
-      historico: [...d.historico, { em: new Date().toISOString(), texto, autor }],
+      historico: [...d.historico, { em: deCampoData(novaData) ?? new Date().toISOString(), texto, autor }],
     }));
     setNovaNota('');
+    setNovaData(paraCampoData(new Date().toISOString()));
+  }
+
+  function alterarNota(indice: number, parcial: Partial<{ em: string; texto: string }>) {
+    setDados((d) => ({
+      ...d,
+      historico: d.historico.map((n, i) => (i === indice ? { ...n, ...parcial } : n)),
+    }));
   }
 
   async function gravar() {
@@ -267,7 +290,7 @@ function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
         ...dados,
         historico: [
           ...dados.historico,
-          { em: new Date().toISOString(), texto: novaNota.trim(), autor: data.session?.user.email ?? null },
+          { em: deCampoData(novaData) ?? new Date().toISOString(), texto: novaNota.trim(), autor: data.session?.user.email ?? null },
         ],
       };
     }
@@ -416,98 +439,112 @@ function ModalEndodontia({ registro, onFechar, onSalvo }: ModalProps) {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_220px] gap-3 md:gap-4">
-        <div className="space-y-2">
-          {(
-            [
-              ['Lima memória', 'lima_memoria', OPCOES_LIMA_MEMORIA, 'Selecione o tipo de lima memória'],
-              ['Sistema de instrumentação', 'instrumentacao', OPCOES_INSTRUMENTACAO, 'Selecione o tipo de instrumentação'],
-              ['Solução irrigadora', 'irrigadora', OPCOES_IRRIGADORA, 'Selecione o tipo de solução irrigadora'],
-              ['Medicação intra-canal', 'medicacao', OPCOES_MEDICACAO, 'Selecione o tipo de medicação intra-canal'],
-              ['Cimento obturador', 'cimento', OPCOES_CIMENTO, 'Selecione o tipo de cimento obturador'],
-            ] as const
-          ).map(([rotulo, chave, opcoes, placeholder]) => (
-            <div key={chave} className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-              <label className="sm:w-48 sm:text-right font-bold text-slate-800 text-[15px] shrink-0">
-                {rotulo}:
-              </label>
-              <Selecao
-                valor={dados[chave]}
-                opcoes={[...opcoes]}
-                placeholder={placeholder}
-                onChange={(v) => alterar(chave, v)}
-              />
-            </div>
-          ))}
+      {/* HISTÓRICO: o registro principal do procedimento (data e texto editáveis) */}
+      <section className="rounded-md border-2 border-marca-600/40 bg-marca-50/40 p-3 mb-4">
+        <h3 className="text-base font-bold text-slate-900 mb-2">Histórico do procedimento</h3>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="datetime-local"
+            value={novaData}
+            onChange={(e) => setNovaData(e.target.value)}
+            title="Data e hora da anotação"
+            className={`${campo} sm:w-52 shrink-0 text-sm py-1.5`}
+          />
+          <input
+            value={novaNota}
+            onChange={(e) => setNovaNota(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                inserirNota();
+              }
+            }}
+            placeholder="Inserir nova anotação no histórico (ex.: Obturação dos canais)"
+            className={`${campo} text-sm py-1.5`}
+          />
+          <button
+            type="button"
+            onClick={inserirNota}
+            disabled={!novaNota.trim()}
+            className="rounded-md bg-marca-600 hover:bg-marca-700 text-white text-sm font-bold px-4 py-1.5 disabled:bg-slate-300"
+          >
+            Inserir
+          </button>
         </div>
-        <textarea
-          value={dados.observacoes}
-          onChange={(e) => alterar('observacoes', e.target.value)}
-          placeholder="Observações sobre o procedimento"
-          className={`${campo} min-h-[136px] resize-y`}
-        />
-      </div>
-
-      <div className="border-t border-slate-200 mt-5 pt-3">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-          <label className="sm:w-48 sm:text-right font-bold text-slate-800 text-[15px] shrink-0">
-            Histórico do procedimento:
-          </label>
-          <div className="flex-1 flex items-center gap-2">
-            <input
-              value={novaNota}
-              onChange={(e) => setNovaNota(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  inserirNota();
-                }
-              }}
-              placeholder="Inserir nova anotação no histórico"
-              className={campo}
-            />
-            <button
-              type="button"
-              onClick={inserirNota}
-              disabled={!novaNota.trim()}
-              className="text-slate-600 hover:text-marca-600 font-semibold px-2 disabled:text-slate-400"
-            >
-              Inserir
-            </button>
-          </div>
-        </div>
-        {dados.historico.length > 0 && (
-          <ul className="mt-2 sm:ml-[200px] divide-y divide-slate-100 border border-slate-200 rounded-sm">
+        {dados.historico.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">Nenhuma anotação ainda.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
             {dados.historico
               .map((nota, i) => ({ nota, i }))
-              .reverse()
+              .sort((a, b) => new Date(b.nota.em).getTime() - new Date(a.nota.em).getTime())
               .map(({ nota, i }) => (
-                <li key={i} className="px-2 py-1.5 flex items-start gap-2">
-                  <span className="text-slate-500 whitespace-nowrap">
-                    {new Date(nota.em).toLocaleString('pt-BR', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                  <span className="flex-1 text-slate-800 whitespace-pre-wrap">
-                    {nota.texto}
-                    {nota.autor && <span className="text-slate-400"> — {nota.autor}</span>}
-                  </span>
+                <li key={i} className="flex flex-col sm:flex-row sm:items-start gap-1.5 bg-white border border-slate-200 rounded-md p-2">
+                  <input
+                    type="datetime-local"
+                    value={paraCampoData(nota.em)}
+                    onChange={(e) => {
+                      const iso = deCampoData(e.target.value);
+                      if (iso) alterarNota(i, { em: iso });
+                    }}
+                    title="Editar data e hora"
+                    className={`${campo} sm:w-52 shrink-0 text-sm py-1`}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <textarea
+                      value={nota.texto}
+                      onChange={(e) => alterarNota(i, { texto: e.target.value })}
+                      rows={Math.min(5, Math.max(1, nota.texto.split('\n').length))}
+                      className={`${campo} text-sm py-1 resize-y`}
+                    />
+                    {nota.autor && <div className="text-xs text-slate-400 mt-0.5">{nota.autor}</div>}
+                  </div>
                   <button
                     type="button"
                     onClick={() => alterar('historico', dados.historico.filter((_, j) => j !== i))}
                     title="Remover anotação"
-                    className="text-slate-400 hover:text-red-600"
+                    className="text-slate-400 hover:text-red-600 p-1 self-start"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </button>
                 </li>
               ))}
           </ul>
         )}
+      </section>
+
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] gap-3 md:gap-5 items-start">
+      <div className="space-y-2">
+        {(
+          [
+            ['Lima memória', 'lima_memoria', OPCOES_LIMA_MEMORIA, 'Selecione o tipo de lima memória'],
+            ['Sistema de instrumentação', 'instrumentacao', OPCOES_INSTRUMENTACAO, 'Selecione o tipo de instrumentação'],
+            ['Solução irrigadora', 'irrigadora', OPCOES_IRRIGADORA, 'Selecione o tipo de solução irrigadora'],
+            ['Medicação intra-canal', 'medicacao', OPCOES_MEDICACAO, 'Selecione o tipo de medicação intra-canal'],
+            ['Cimento obturador', 'cimento', OPCOES_CIMENTO, 'Selecione o tipo de cimento obturador'],
+          ] as const
+        ).map(([rotulo, chave, opcoes, placeholder]) => (
+          <div key={chave} className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+            <label className="sm:w-36 sm:text-right font-bold text-slate-800 text-[14px] leading-tight shrink-0">
+              {rotulo}:
+            </label>
+            <Selecao
+              valor={dados[chave]}
+              opcoes={[...opcoes]}
+              placeholder={placeholder}
+              onChange={(v) => alterar(chave, v)}
+            />
+          </div>
+        ))}
+      </div>
+      <textarea
+        value={dados.observacoes}
+        onChange={(e) => alterar('observacoes', e.target.value)}
+        placeholder="Observações sobre o procedimento"
+        rows={4}
+        aria-label="Observações sobre o procedimento"
+        className={`${campo} resize-y text-slate-600 bg-slate-50`}
+      />
       </div>
 
       <Avisos semColuna={false} erro={erro} />

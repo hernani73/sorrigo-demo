@@ -32,11 +32,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_DIAS_TESTE = 365;
 const DIA = 24 * 60 * 60 * 1000;
 
+export const CAMPOS_ENDERECO = ['cep', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf'] as const;
+export type CampoEndereco = (typeof CAMPOS_ENDERECO)[number];
+const TAMANHO_MAX: Record<CampoEndereco, number> = { cep: 9, endereco: 160, numero: 20, complemento: 80, bairro: 80, cidade: 80, uf: 2 };
+
 export type AcaoClinica =
   | { acao: 'nome'; nome: string }
   | { acao: 'plano'; plano: PlanoClinica }
   | { acao: 'status'; status: StatusClinica }
   | { acao: 'teste'; dias: number }
+  | { acao: 'dados'; dados: Partial<Record<CampoEndereco, string>> }
+  | { acao: 'ia'; ativa?: boolean; limite?: number | null }
   | { acao: 'membro'; userId: string; ativo?: boolean; papel?: Papel };
 
 function inclui<T extends string>(lista: readonly T[], valor: unknown): valor is T {
@@ -69,6 +75,38 @@ export function validarAcao(corpo: unknown): { ok: AcaoClinica } | { erro: strin
         return { erro: `informe de 1 a ${MAX_DIAS_TESTE} dias` };
       }
       return { ok: { acao: 'teste', dias } };
+    }
+    case 'dados': {
+      if (!c.dados || typeof c.dados !== 'object') return { erro: 'dados inválidos' };
+      const origem = c.dados as Record<string, unknown>;
+      const dados: Partial<Record<CampoEndereco, string>> = {};
+      for (const campo of CAMPOS_ENDERECO) {
+        if (origem[campo] === undefined) continue;
+        if (typeof origem[campo] !== 'string') return { erro: `${campo} precisa ser texto` };
+        const valor = (origem[campo] as string).trim();
+        if (valor.length > TAMANHO_MAX[campo]) return { erro: `${campo} passa de ${TAMANHO_MAX[campo]} caracteres` };
+        dados[campo] = campo === 'uf' ? valor.toUpperCase() : valor;
+      }
+      if (dados.uf && !/^[A-Z]{2}$/.test(dados.uf)) return { erro: 'UF com 2 letras' };
+      if (dados.cep && !/^\d{5}-?\d{3}$/.test(dados.cep)) return { erro: 'CEP inválido' };
+      if (Object.keys(dados).length === 0) return { erro: 'nada para alterar' };
+      return { ok: { acao: 'dados', dados } };
+    }
+    case 'ia': {
+      const acao: AcaoClinica = { acao: 'ia' };
+      if (c.ativa !== undefined) {
+        if (typeof c.ativa !== 'boolean') return { erro: 'ativa precisa ser verdadeiro ou falso' };
+        acao.ativa = c.ativa;
+      }
+      if (c.limite !== undefined) {
+        if (c.limite !== null) {
+          const n = Number(c.limite);
+          if (!Number.isInteger(n) || n < 0 || n > 100000) return { erro: 'limite de 0 a 100000 chamadas por dia' };
+          acao.limite = n;
+        } else acao.limite = null;
+      }
+      if (acao.ativa === undefined && acao.limite === undefined) return { erro: 'nada para alterar' };
+      return { ok: acao };
     }
     case 'membro': {
       if (typeof c.userId !== 'string' || !UUID.test(c.userId)) return { erro: 'usuário inválido' };
@@ -138,4 +176,33 @@ export function totais(clinicas: ClinicaResumo[], precos: Record<string, number>
     }
   }
   return { total: clinicas.length, porStatus, pagantes, receitaMensal, testesVencendo };
+}
+
+export interface UsoIAItem { funcao: string; status: string; tokens_entrada: number | null; tokens_saida: number | null; criado_em: string }
+
+/** Resumo do uso de IA de uma clínica: últimas 24 h e 30 dias, tokens e erros, por função. */
+export function resumirUsoIA(itens: UsoIAItem[], agora = new Date()) {
+  const dia = agora.getTime() - DIA;
+  const resumo = {
+    ultimas24h: { ok: 0, erros: 0 },
+    ultimos30dias: { ok: 0, erros: 0, tokensEntrada: 0, tokensSaida: 0 },
+    porFuncao: {} as Record<string, number>,
+  };
+  for (const i of itens) {
+    const ok = i.status === 'ok';
+    if (new Date(i.criado_em).getTime() >= dia) resumo.ultimas24h[ok ? 'ok' : 'erros']++;
+    resumo.ultimos30dias[ok ? 'ok' : 'erros']++;
+    resumo.ultimos30dias.tokensEntrada += i.tokens_entrada ?? 0;
+    resumo.ultimos30dias.tokensSaida += i.tokens_saida ?? 0;
+    if (ok) resumo.porFuncao[i.funcao] = (resumo.porFuncao[i.funcao] ?? 0) + 1;
+  }
+  return resumo;
+}
+
+/** O motivo da visão de suporte precisa ser escrito (fica no histórico da clínica). */
+export function validarMotivoSuporte(valor: unknown): { ok: string } | { erro: string } {
+  const motivo = typeof valor === 'string' ? valor.trim() : '';
+  if (motivo.length < 8) return { erro: 'descreva o motivo (mínimo 8 caracteres)' };
+  if (motivo.length > 300) return { erro: 'motivo muito longo (máximo 300 caracteres)' };
+  return { ok: motivo };
 }

@@ -3,6 +3,7 @@
 import type { PointerEvent, ReactNode } from 'react';
 import { BellRing, Plus } from 'lucide-react';
 import { AlcaRedimensionar } from './AlcaRedimensionar';
+import { FaixasPausa, type FaixaPausa } from './FaixasPausa';
 import { BlocoPosicionado } from './BlocoPosicionado';
 import {
   type Agendamento,
@@ -39,7 +40,7 @@ export function diasDaSemana(data: Date): Date[] {
   });
 }
 
-const ehCompromisso = (ag: Agendamento) => ag.procedimento.startsWith('COMPROMISSO');
+const ehCompromisso = (ag: Agendamento) => (ag.procedimento ?? '').startsWith('COMPROMISSO');
 
 /** Cartão compacto para a coluna do dia (o completo, com as ações, fica na visão Dia). */
 function CartaoCompacto({
@@ -148,6 +149,8 @@ interface GradeSemanaProps {
   moverArrastandoId?: string | null;
   /** Modo "colar cópia": clicar também em horário ocupado serve de destino. */
   modoCopia?: boolean;
+  /** Horários de pausa de cada dia (almoço, férias...). */
+  faixasDoDia?: (dataISO: string) => FaixaPausa[];
 }
 
 /** Semana de segunda a domingo lado a lado, com agendamentos e compromissos. */
@@ -161,6 +164,7 @@ export function GradeSemana({
   onMover,
   moverArrastandoId,
   modoCopia,
+  faixasDoDia,
 }: GradeSemanaProps) {
   const dias = diasDaSemana(dataSelecionada);
   const hojeISO = formatarDataISO(new Date());
@@ -229,6 +233,7 @@ export function GradeSemana({
               {dias.map((dia) => {
                 const iso = formatarDataISO(dia);
                 const ocupado = (porDia.get(iso) ?? []).some((ag) => linhaOcupada(ag, hora));
+                const pausa = faixasDoDia?.(iso).find((f) => hora >= f.inicio && hora < f.fim);
                 return (
                   <div
                     key={iso}
@@ -237,11 +242,12 @@ export function GradeSemana({
                     onClick={() => {
                       if (modoCopia || !ocupado) onNovoHorario(dia, hora);
                     }}
+                    title={pausa ? `Reservado: ${pausa.rotulo}` : undefined}
                     className={`group border-r border-slate-200 p-0.5 ${
-                      ocupado ? '' : 'cursor-pointer hover:bg-marca-50/60'
+                      ocupado ? '' : pausa ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-marca-50/60'
                     }`}
                   >
-                    {!ocupado && (
+                    {!ocupado && !pausa && (
                       <span className="opacity-0 group-hover:opacity-100 text-[12px] text-marca-600 px-1 py-1 flex items-center gap-0.5">
                         <Plus size={14} /> {hora}
                       </span>
@@ -261,6 +267,7 @@ export function GradeSemana({
               const colunasDoDia = distribuirColunas(itens);
               return (
                 <div key={iso} className="relative">
+                  {faixasDoDia && <FaixasPausa faixas={faixasDoDia(iso)} alturaLinha={ALTURA_LINHA} compacto />}
                   {itens.map((item) => {
                     const { topo, linhas } = posicaoNaGrade(item);
                     const pos = colunasDoDia.get(item.id) ?? { coluna: 0, colunas: 1 };

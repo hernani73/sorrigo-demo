@@ -8,6 +8,7 @@ import {
   lerUltimaAtividade,
   limparAtividade,
   marcarAtividade,
+  semSaidaPorTempo,
   situacaoInatividade,
 } from '@/lib/inatividade';
 
@@ -17,6 +18,7 @@ const GRAVAR_A_CADA_MS = 15_000;
 
 // Encerra a sessão depois de algumas horas sem uso (padrão 4h, ver horasInatividade):
 // cobre o computador que ficou ligado depois do expediente. Avisa 5 minutos antes.
+// Não vale para o aplicativo instalado no celular (ver semSaidaPorTempo).
 export function SaidaPorInatividade() {
   const router = useRouter();
   const [segundos, setSegundos] = useState<number | null>(null);
@@ -24,12 +26,13 @@ export function SaidaPorInatividade() {
   const saindo = useRef(false);
 
   useEffect(() => {
-    if (LIMITE_MS <= 0) return;
+    if (LIMITE_MS <= 0 || semSaidaPorTempo()) return;
     async function sair() {
       if (saindo.current) return;
       saindo.current = true;
       limparAtividade();
-      await supabase.auth.signOut();
+      // Só este aparelho: a saída global derrubaria também o aplicativo do celular.
+      await supabase.auth.signOut({ scope: 'local' });
       router.replace('/login?motivo=inatividade');
     }
 

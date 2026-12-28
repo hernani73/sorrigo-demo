@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import Link from 'next/link';
+import { supabase, buscarTodos } from '@/lib/supabase';
 import { formatarDataISO } from '@/lib/agenda';
 import { FinanceiroLancamento } from '@/types/database';
 import {
@@ -28,13 +29,45 @@ import { ErroConsulta } from '@/components/ui/ErroConsulta';
 
 const SEM_LANCAMENTOS: FinanceiroLancamento[] = [];
 
+const PREFIXO_PAGAMENTO = 'pg:';
+const ehPagamentoDePaciente = (l: FinanceiroLancamento) => l.id.startsWith(PREFIXO_PAGAMENTO);
+
+interface PagamentoPaciente {
+  id: string;
+  paciente_id: string;
+  valor: number;
+  data_pagamento: string;
+  forma_pagamento: string | null;
+  observacao: string | null;
+  pacientes?: { nome: string } | { nome: string }[] | null;
+}
+
+// A lista junta os lançamentos manuais com os pagamentos registrados nas fichas dos pacientes
+// (mesma regra do painel: receita = pagamentos de pacientes + receitas pagas do Financeiro).
 async function buscarLancamentos(): Promise<FinanceiroLancamento[]> {
-  const { data, error } = await supabase
-    .from('financeiro_lancamentos')
-    .select('*, pacientes(nome)')
-    .order('data_vencimento', { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data as FinanceiroLancamento[]) ?? [];
+  const [manuais, pagamentos] = await Promise.all([
+    buscarTodos<FinanceiroLancamento>((de, ate) =>
+      supabase.from('financeiro_lancamentos').select('*, pacientes(nome)').order('data_vencimento', { ascending: false }).order('id').range(de, ate)
+    ),
+    buscarTodos<PagamentoPaciente>((de, ate) =>
+      supabase.from('paciente_pagamentos').select('id, paciente_id, valor, data_pagamento, forma_pagamento, observacao, pacientes(nome)').order('id').range(de, ate)
+    ),
+  ]);
+  if (manuais.error) throw new Error(manuais.error.message);
+  if (pagamentos.error) throw new Error(pagamentos.error.message);
+  const deFicha: FinanceiroLancamento[] = pagamentos.data.map((pg) => ({
+    id: `${PREFIXO_PAGAMENTO}${pg.id}`,
+    paciente_id: pg.paciente_id,
+    tipo: 'RECEITA',
+    categoria: 'Pagamento de paciente',
+    descricao: pg.observacao?.trim() || 'Pagamento de paciente',
+    valor: Number(pg.valor),
+    forma_pagamento: pg.forma_pagamento ?? '',
+    status: 'PAGO',
+    data_vencimento: pg.data_pagamento,
+    pacientes: (Array.isArray(pg.pacientes) ? pg.pacientes[0] : pg.pacientes) ?? null,
+  }));
+  return [...manuais.data, ...deFicha].sort((x, y) => y.data_vencimento.localeCompare(x.data_vencimento));
 }
 
 export default function FinanceiroPage() {
@@ -44,6 +77,11 @@ export default function FinanceiroPage() {
   }, []);
   const hojeIso = formatarDataISO(new Date());
   const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'RECEITA' | 'DESPESA'>('TODOS');
+  const [filtroStatus, setFiltroStatus] = useState<'TODOS' | 'PAGO' | 'PENDENTE'>('TODOS');
+  const [filtroCategoria, setFiltroCategoria] = useState('');
+  const [busca, setBusca] = useState('');
+  // Abre no mês atual; "Total geral" mostra todo o histórico.
+  const [periodo, setPeriodo] = useState<string>(hojeIso.slice(0, 7)); // 'AAAA-MM' ou 'TOTAL'
   const [modalAberto, setModalAberto] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
@@ -129,24 +167,43 @@ export default function FinanceiroPage() {
     if (error) return avisar.erro('Não foi possível excluir o lançamento: ' + error.message);
     carregarDados();
   }
-  const totalReceitasPagas = lancamentos
+  // Tudo (cards e lista) respeita o período escolhido.
+  const noPeriodo = lancamentos.filter((l) => periodo === 'TOTAL' || l.data_vencimento.slice(0, 7) === periodo);
+  const totalReceitasPagas = noPeriodo
     .filter((l) => l.tipo === 'RECEITA' && l.status === 'PAGO')
     .reduce((acc, l) => acc + Number(l.valor), 0);
 
-  const totalDespesasPagas = lancamentos
+  const totalDespesasPagas = noPeriodo
     .filter((l) => l.tipo === 'DESPESA' && l.status === 'PAGO')
     .reduce((acc, l) => acc + Number(l.valor), 0);
 
   const saldoEmCaixa = totalReceitasPagas - totalDespesasPagas;
 
-  const totalAReceber = lancamentos
+  const totalAReceber = noPeriodo
     .filter((l) => l.tipo === 'RECEITA' && l.status === 'PENDENTE')
     .reduce((acc, l) => acc + Number(l.valor), 0);
 
-  const lancamentosFiltrados = lancamentos.filter((l) => {
-    if (filtroTipo === 'TODOS') return true;
-    return l.tipo === filtroTipo;
+  const categoriasDoPeriodo = [...new Set(noPeriodo.map((l) => l.categoria).filter(Boolean))].sort();
+  const buscaNorm = busca.trim().toLowerCase();
+  const lancamentosFiltrados = noPeriodo.filter((l) => {
+    if (filtroTipo !== 'TODOS' && l.tipo !== filtroTipo) return false;
+    if (filtroStatus !== 'TODOS' && l.status !== filtroStatus) return false;
+    if (filtroCategoria && l.categoria !== filtroCategoria) return false;
+    if (buscaNorm && !`${l.descricao} ${l.pacientes?.nome ?? ''}`.toLowerCase().includes(buscaNorm)) return false;
+    return true;
   });
+  const filtrando = filtroTipo !== 'TODOS' || filtroStatus !== 'TODOS' || !!filtroCategoria || !!buscaNorm;
+
+  function mudarMes(delta: number) {
+    const base = periodo === 'TOTAL' ? hojeIso.slice(0, 7) : periodo;
+    const [ano, mes] = base.split('-').map(Number);
+    const d = new Date(ano, mes - 1 + delta, 1);
+    setPeriodo(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  const rotuloPeriodo =
+    periodo === 'TOTAL'
+      ? 'Total geral'
+      : new Date(Number(periodo.slice(0, 4)), Number(periodo.slice(5)) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
   if (plano && !planoLibera(plano, 'financeiro')) {
     return <RecursoBloqueado titulo="Financeiro" />;
@@ -191,6 +248,29 @@ export default function FinanceiroPage() {
         />
       )}
 
+      {/* Período: abre no mês atual; o botão Total geral mostra todo o histórico */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => mudarMes(-1)} aria-label="Mês anterior" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold hover:bg-slate-100">‹</button>
+        <span className="min-w-40 text-center text-sm font-bold text-slate-800 first-letter:uppercase" aria-live="polite">{rotuloPeriodo}</span>
+        <button type="button" onClick={() => mudarMes(1)} aria-label="Próximo mês" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold hover:bg-slate-100">›</button>
+        <button
+          type="button"
+          onClick={() => setPeriodo(hojeIso.slice(0, 7))}
+          aria-pressed={periodo === hojeIso.slice(0, 7)}
+          className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${periodo === hojeIso.slice(0, 7) ? 'border-marca-600 bg-marca-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'}`}
+        >
+          Mês atual
+        </button>
+        <button
+          type="button"
+          onClick={() => setPeriodo('TOTAL')}
+          aria-pressed={periodo === 'TOTAL'}
+          className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${periodo === 'TOTAL' ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'}`}
+        >
+          Total geral
+        </button>
+      </div>
+
       {/* Cards de Resumo Financeiro */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
@@ -227,7 +307,17 @@ export default function FinanceiroPage() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <button
+          type="button"
+          aria-pressed={filtroStatus === 'PENDENTE'}
+          title="Ver as receitas pendentes"
+          onClick={() => {
+            setFiltroTipo('RECEITA');
+            setFiltroStatus('PENDENTE');
+            document.getElementById('lista-movimentacoes')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className={`text-left bg-white p-5 rounded-xl border shadow-sm hover:border-amber-400 ${filtroStatus === 'PENDENTE' && filtroTipo === 'RECEITA' ? 'border-amber-500 ring-1 ring-amber-300' : 'border-slate-200'}`}
+        >
           <div className="flex items-center justify-between text-amber-600 mb-2">
             <span className="text-xs font-bold uppercase">A Receber (Pendente)</span>
             <Clock size={24} />
@@ -235,15 +325,30 @@ export default function FinanceiroPage() {
           <div className="text-2xl font-bold text-amber-700">
             {moeda(totalAReceber)}
           </div>
-        </div>
+          <div className="mt-1 text-xs text-amber-700 underline">Ver pendências</div>
+        </button>
       </div>
 
       {/* Filtros e Tabela de Movimentações */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div id="lista-movimentacoes" className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden scroll-mt-4">
         <div className="px-6 py-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
             <Filter size={20} className="text-slate-400" />
             Movimentações ({lancamentosFiltrados.length})
+            {filtrando && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltroTipo('TODOS');
+                  setFiltroStatus('TODOS');
+                  setFiltroCategoria('');
+                  setBusca('');
+                }}
+                className="ml-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                Limpar filtros ✕
+              </button>
+            )}
           </div>
 
           <div className="flex gap-2">
@@ -281,6 +386,28 @@ export default function FinanceiroPage() {
               Despesas
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-b bg-white px-6 py-3">
+          <input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar por descrição ou paciente..."
+            aria-label="Buscar lançamentos"
+            className="min-w-56 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value as 'TODOS' | 'PAGO' | 'PENDENTE')} aria-label="Filtrar por situação" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+            <option value="TODOS">Pagos e pendentes</option>
+            <option value="PAGO">Só pagos</option>
+            <option value="PENDENTE">Só pendentes</option>
+          </select>
+          <select value={filtroCategoria} onChange={(e) => setFiltroCategoria(e.target.value)} aria-label="Filtrar por categoria" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+            <option value="">Todas as categorias</option>
+            {categoriasDoPeriodo.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
         </div>
 
         {loading ? (
@@ -337,6 +464,11 @@ export default function FinanceiroPage() {
                       {item.tipo === 'RECEITA' ? '+ ' : '- '}{moeda(Number(item.valor))}
                     </td>
                     <td className="py-4 px-6">
+                      {ehPagamentoDePaciente(item) ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                          <CheckCircle2 size={18} /> Pago
+                        </span>
+                      ) : (
                       <button
                         onClick={() => alternarStatus(item)}
                         title="Clique para alternar entre Pago e Pendente"
@@ -356,8 +488,16 @@ export default function FinanceiroPage() {
                           </>
                         )}
                       </button>
+                      )}
                     </td>
                     <td className="py-4 px-6 text-right">
+                      {ehPagamentoDePaciente(item) ? (
+                        item.paciente_id && (
+                          <Link href={`/pacientes/${item.paciente_id}`} className="text-xs font-semibold text-marca-700 underline">
+                            Ver ficha
+                          </Link>
+                        )
+                      ) : (
                       <button
                         onClick={() => excluirLancamento(item.id)}
                         aria-label={`Excluir lançamento: ${item.descricao}`}
@@ -366,6 +506,7 @@ export default function FinanceiroPage() {
                       >
                         <Trash2 size={20} aria-hidden="true" />
                       </button>
+                      )}
                     </td>
                   </tr>
                 ))}

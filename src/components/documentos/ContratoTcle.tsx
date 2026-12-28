@@ -8,7 +8,7 @@ import { tratamentoDentista, useProfissionais, type Orcamento } from '@/lib/gest
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
 import { useEnderecoClinica } from '@/lib/useEnderecoClinica';
 import { AssinaturaPad } from '@/components/AssinaturaPad';
-import { AssinaturaIcp } from '@/components/AssinaturaIcp';
+import { AssinarDocumento } from '@/components/AssinarDocumento';
 import type { Paciente } from '@/types/database';
 import {
   idadeEmAnos,
@@ -270,7 +270,7 @@ export function ContratoTcle({ paciente }: { paciente: Paciente }) {
           </p>
         </div>
 
-        <AssinaturaIcp titulo={doc.titulo} cabecalho={`${profissional.nome} - ${profissional.cro}`} texto={textoPlano(doc)} />
+        <AssinarDocumento titulo={doc.titulo} cabecalho={`${profissional.nome} - ${profissional.cro}`} texto={textoPlano(doc)} />
 
         <button
           type="button"

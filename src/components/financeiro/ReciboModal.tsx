@@ -8,6 +8,7 @@ import { valorPorExtenso } from '@/lib/extenso';
 import { moeda, tratamentoDentista, useProfissionais } from '@/lib/gestao';
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
 import { Modal } from '@/components/ui/Modal';
+import { AssinarDocumento } from '@/components/AssinarDocumento';
 
 export interface PagamentoDoRecibo {
   data_pagamento: string;
@@ -117,6 +118,21 @@ export function ReciboModal({
           Para o Imposto de Renda, dentista que atende como pessoa física também precisa emitir o Receita
           Saúde, no aplicativo da Receita Federal.
         </p>
+        {pronto && (
+          <AssinarDocumento
+            titulo="Recibo de pagamento"
+            cabecalho={[clinica?.nome, dentista && (dentista.nome_completo || dentista.nome), dentista?.cro && `CRO ${dentista.cro}`]
+              .filter(Boolean)
+              .join(' - ')}
+            texto={[
+              `RECIBO ${moeda(valor)}`,
+              '',
+              `Recebemos de ${paciente?.nome}${paciente?.cpf ? `, CPF ${formatarCPF(paciente.cpf)},` : ''} a quantia de ${moeda(valor)} (${valorPorExtenso(valor)}), paga por ${forma}, referente a ${referente.trim() || 'tratamento odontológico'}.`,
+              '',
+              data,
+            ].join('\n')}
+          />
+        )}
         <button
           type="button"
           disabled={!pronto}

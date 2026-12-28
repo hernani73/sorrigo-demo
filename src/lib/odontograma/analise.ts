@@ -18,6 +18,7 @@ import {
   type Retentor,
   type StatusClinico,
 } from '@/lib/odontograma/regras';
+import { alteracaoDoRegistro, ehAlteracao, type AlteracaoDental } from '@/lib/odontograma/alteracoes';
 import { PROTESE_PARCIAL_REMOVIVEL, PROTESE_TOTAL, ehPonte } from '@/lib/odontograma/regras';
 
 export const TEXTO_AUSENTE = 'dente ausente / removido';
@@ -49,6 +50,8 @@ export interface AnaliseDente {
   retentor: Retentor | null;
   /** Inlay ou onlay, com as cúspides vestibulares recobertas. */
   indireta: RestauracaoIndireta | null;
+  /** Alterações de posição/erupção registradas (sem repetir). Não mudam a cor do dente. */
+  alteracoes: AlteracaoDental[];
 }
 
 const PRIORIDADE: Record<string, number> = { OBSERVADO: 1, PLANEJADO: 2, REALIZADO: 3 };
@@ -80,6 +83,17 @@ export function statusDosItens(itens: { status: string }[]): StatusClinico | nul
 }
 
 /**
+ * Status de uma face: o que ainda precisa ser feito vence. Um "A realizar" sobre uma face que já
+ * tem restauração realizada (a refazer) pinta a face de vermelho; depois de realizado, volta ao azul.
+ */
+export function statusDaFace(itens: { status: string }[]): StatusClinico | null {
+  if (itens.length === 0) return null;
+  if (itens.some((r) => r.status === 'PLANEJADO')) return 'PLANEJADO';
+  if (itens.some((r) => r.status === 'REALIZADO')) return 'REALIZADO';
+  return 'OBSERVADO';
+}
+
+/**
  * Status do implante a desenhar. Uma remoção de implante realizada só apaga os implantes
  * realizados antes dela; implantes a realizar (ou observados) continuam aparecendo.
  */
@@ -102,7 +116,7 @@ export function statusImplante(itens: OdontogramaRegistro[]): StatusClinico | nu
 export function outrosProcedimentos(itens: OdontogramaRegistro[]): OutrosProcedimentos | null {
   const outros = itens.filter((r) => {
     const nome = r.procedimento;
-    if (nome.toLowerCase().includes(TEXTO_AUSENTE)) return false;
+    if (nome.toLowerCase().includes(TEXTO_AUSENTE) || ehAlteracao(nome)) return false;
     if (ehExtracao(nome) || ehImplante(nome) || ehPonte(nome)) return false;
     if (casa(nome, PROTESE_TOTAL) || casa(nome, PROTESE_PARCIAL_REMOVIVEL)) return false;
     return !(Object.values(MARCAS) as Palavras[]).some((m) => casa(nome, m));
@@ -119,7 +133,14 @@ export function outrosProcedimentos(itens: OdontogramaRegistro[]): OutrosProcedi
   };
 }
 
-function analisarItens(itens: OdontogramaRegistro[]): AnaliseDente {
+function analisarItens(todos: OdontogramaRegistro[]): AnaliseDente {
+  // As alterações dentais só mostram a sigla: ficam fora de cor, faces e marcadores.
+  const itens = todos.filter((r) => !ehAlteracao(r.procedimento));
+  const alteracoes: AlteracaoDental[] = [];
+  for (const r of todos) {
+    const a = alteracaoDoRegistro(r.procedimento);
+    if (a && !alteracoes.includes(a)) alteracoes.push(a);
+  }
   const naoAusentes = itens.filter((r) => !r.procedimento.toLowerCase().includes(TEXTO_AUSENTE));
   const marcas = {} as Record<Marca, StatusClinico | null>;
   for (const m of MARCAS_LISTA) {
@@ -156,10 +177,11 @@ function analisarItens(itens: OdontogramaRegistro[]): AnaliseDente {
     implante: statusImplante(itens),
     outros: outrosProcedimentos(itens),
     geral: statusDosItens(naoAusentes),
-    faces: new Map([...porFace].map(([f, rs]) => [f, statusDosItens(rs) as StatusClinico])),
+    faces: new Map([...porFace].map(([f, rs]) => [f, statusDaFace(rs) as StatusClinico])),
     materialCoroa: coroa ? materialDaCoroa(coroa.procedimento) : null,
     retentor: pino ? retentorDoProcedimento(pino.procedimento) : null,
     indireta,
+    alteracoes,
   };
 }
 
@@ -170,6 +192,7 @@ export const ANALISE_VAZIA: AnaliseDente = analisarItens([]);
 export function analisarRegistros(registros: OdontogramaRegistro[]): Map<number, AnaliseDente> {
   const porDente = new Map<number, OdontogramaRegistro[]>();
   for (const r of registros) {
+    if (r.numero_dente == null) continue; // boca toda: não pertence a um dente
     const lista = porDente.get(r.numero_dente);
     if (lista) lista.push(r);
     else porDente.set(r.numero_dente, [r]);

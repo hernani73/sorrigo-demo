@@ -1,5 +1,6 @@
 'use client';
 
+import { Identificacao } from '@/components/legal/Identificacao';
 import { useEffect, useState } from 'react';
 import { Building2, Mail, Lock, User, Check, ArrowLeft } from 'lucide-react';
 import { problemaNaSenha, SENHA_MINIMA } from '@/lib/seguranca';
@@ -171,6 +172,7 @@ export default function CadastroPage() {
           <a href="/login" className="flex items-center justify-center gap-1 text-xs text-slate-500 hover:text-slate-700">
             <ArrowLeft size={18} /> Já tenho conta
           </a>
+          <Identificacao className="text-center text-slate-400" />
         </form>
       </div>
     </div>

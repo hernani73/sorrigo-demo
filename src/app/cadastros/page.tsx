@@ -32,6 +32,8 @@ import {
   Users,
   Ban,
   CheckCircle2,
+  Clock,
+  CalendarOff,
 } from 'lucide-react';
 import { meuPapel } from '@/lib/meuPapel';
 import { useConsulta } from '@/lib/cacheConsultas';
@@ -41,11 +43,14 @@ import { avisar, confirmar } from '@/lib/avisos';
 import { Modal as Janela } from '@/components/ui/Modal';
 import { Carregando } from '@/components/ui/Carregando';
 import { Tabs } from '@/components/ui/Tabs';
+import { HorariosAtendimento } from '@/components/cadastros/HorariosAtendimento';
+import { PausasAgenda } from '@/components/cadastros/PausasAgenda';
 
 const ABAS = [
   { id: 'clinica', rotulo: 'Clínica', icone: Store },
   { id: 'equipe', rotulo: 'Equipe e acessos', icone: Users },
   { id: 'profissionais', rotulo: 'Profissionais', icone: Stethoscope },
+  { id: 'pausas', rotulo: 'Pausas e férias', icone: CalendarOff },
   { id: 'unidades', rotulo: 'Unidades', icone: MapPin },
   { id: 'convenios', rotulo: 'Convênios', icone: Building2 },
   { id: 'anamnese', rotulo: 'Perguntas da anamnese', icone: ClipboardList },
@@ -92,6 +97,7 @@ export default function CadastrosPage() {
         {aba === 'clinica' && <CadastroClinica />}
         {aba === 'equipe' && admin && <CadastroEquipe />}
         {aba === 'profissionais' && <CadastroProfissionais />}
+        {aba === 'pausas' && <PausasAgenda />}
         {aba === 'unidades' && <CadastroUnidades />}
         {aba === 'convenios' && <CadastroConvenios />}
         {aba === 'anamnese' && <CadastroPerguntas />}
@@ -214,6 +220,7 @@ function CadastroProfissionais() {
   const { profissionais, carregando, erro, recarregar } = useProfissionais();
   const [form, setForm] = useState<FormProfissional | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [horariosDe, setHorariosDe] = useState<Profissional | null>(null);
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
@@ -328,6 +335,9 @@ function CadastroProfissionais() {
                   </td>
                   <td className="px-4 py-2.5 text-center">{p.ativo ? 'Ativo' : 'Inativo'}</td>
                   <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <button type="button" onClick={() => setHorariosDe(p)} className="p-1.5 text-slate-500 hover:text-marca-700" title="Horários de atendimento">
+                      <Clock size={18} />
+                    </button>
                     <button type="button" onClick={() => setForm({ ...p })} className="p-1.5 text-slate-500 hover:text-marca-700" title="Editar">
                       <Pencil size={18} />
                     </button>
@@ -345,6 +355,12 @@ function CadastroProfissionais() {
         O <strong>profissional padrão</strong> recebe, para fins de comissão, os procedimentos lançados sem
         profissional (inclusive os importados do Easy Dental).
       </p>
+
+      {horariosDe && (
+        <Modal titulo={`Horários de atendimento – ${horariosDe.nome}`} onFechar={() => setHorariosDe(null)}>
+          <HorariosAtendimento profissionalId={horariosDe.id} onSalvo={() => setHorariosDe(null)} />
+        </Modal>
+      )}
 
       {form && (
         <Modal titulo={form.id ? 'Editar profissional' : 'Novo profissional'} onFechar={() => setForm(null)}>

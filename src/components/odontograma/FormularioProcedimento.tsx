@@ -67,22 +67,27 @@ export function FormularioProcedimento({
               ) : (
                 <>
                   <h3 className="text-[14px] font-semibold text-slate-800">Lançar procedimento / achado</h3>
-                  <div className="flex items-center gap-2.5 text-[14px]">
+                  <div className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 text-[14px]">
                     <span className="text-slate-500">Boca toda:</span>
-                    {['Profilaxia', 'Flúor'].map((atalho) => (
+                    {[
+                      { rotulo: 'Profilaxia', chave: 'Profilaxia' },
+                      { rotulo: 'Flúor', chave: 'Flúor' },
+                      { rotulo: 'Clareamento caseiro', chave: 'Clareamento Dental Caseiro' },
+                      { rotulo: 'Clareamento consultório', chave: 'Clareamento Dental de Consultório' },
+                    ].map(({ rotulo, chave }) => (
                       <button
-                        key={atalho}
+                        key={rotulo}
                         type="button"
                         onClick={() => {
                           const item = catalogoProcedimentos
                             .flatMap((g) => g.itens)
-                            .find((i) => ehBocaToda(i) && i.includes(atalho));
+                            .find((i) => ehBocaToda(i) && i.includes(chave));
                           if (item) setProcedimento(item);
                           setFormBocaToda(true);
                         }}
                         className="font-semibold text-marca-600 hover:underline"
                       >
-                        {atalho}
+                        {rotulo}
                       </button>
                     ))}
                   </div>
