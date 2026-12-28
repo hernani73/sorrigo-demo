@@ -210,7 +210,7 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
           }
           className={`flex flex-col items-center justify-between w-full min-h-[140px] baixa:min-h-[88px] p-0.5 rounded border border-dashed cursor-pointer transition ${
             isDenteSelecionado
-              ? 'border-white bg-transparent ring-2 ring-white'
+              ? 'border-violet-500 bg-transparent ring-2 ring-violet-300/70'
               : 'border-slate-400 bg-white/40 hover:border-blue-400 hover:bg-blue-50/60'
           }`}
         >
@@ -899,7 +899,7 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
     return (
       <div
         onContextMenu={abrirMenuContexto}
-        className={`relative flex flex-col items-center w-full py-0.5 baixa:py-0 rounded-md border transition ${isDenteSelecionado ? 'border-white ring-2 ring-white shadow-sm' : 'border-transparent'}`}
+        className={`relative flex flex-col items-center w-full py-0.5 baixa:py-0 rounded-md border transition ${isDenteSelecionado ? 'border-violet-500 ring-2 ring-violet-300/70' : 'border-transparent'}`}
       >
         {!isInferior ? (
           <>
