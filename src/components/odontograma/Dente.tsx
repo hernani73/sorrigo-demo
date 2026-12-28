@@ -53,6 +53,20 @@ function pontaDoCanal(d: string): string {
   return `${f(x0 + dx * 1.5)},${f(y0 + dy * 1.5)} ${f(bx - dy * larg)},${f(by + dx * larg)} ${f(bx + dy * larg)},${f(by - dx * larg)}`;
 }
 
+let ctxTeste: CanvasRenderingContext2D | null | undefined;
+const caminhos = new Map<string, Path2D>();
+/** Diz se o ponto (no quadro 60x110 do dente) cai dentro do contorno SVG `d`. */
+function pontoNoCaminho(d: string, x: number, y: number): boolean {
+  if (ctxTeste === undefined) ctxTeste = document.createElement('canvas').getContext('2d');
+  if (!ctxTeste) return false;
+  let caminho = caminhos.get(d);
+  if (!caminho) {
+    caminho = new Path2D(d);
+    caminhos.set(d, caminho);
+  }
+  return ctxTeste.isPointInPath(caminho, x, y);
+}
+
 export type FaceCor = 'Oclusal' | 'Vestibular' | 'Lingual' | 'Mesial' | 'Distal';
 
 /** Marcadores a desenhar no dente (cada um com a sua cor). */
@@ -367,6 +381,26 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
         <div
           aria-hidden
           className="absolute inset-y-0 z-10 pointer-events-auto cursor-pointer"
+          // Clique dentro do contorno da raiz abre o painel de canal, pino e núcleo; fora dela,
+          // o clique segue para o quadro e seleciona o dente.
+          onClick={(e) => {
+            if (!mostrarRaiz || isDeciduo) return;
+            const quadro = e.currentTarget.nextElementSibling as HTMLElement | null;
+            if (!quadro) return;
+            const r = quadro.getBoundingClientRect();
+            let x = ((e.clientX - r.left) / r.width) * 60;
+            let y = ((e.clientY - r.top) / r.height) * 110;
+            if (isInferior) {
+              x = 60 - x;
+              y = 110 - y;
+            }
+            if (isDireita) x = 60 - x;
+            if (pontoNoCaminho(forma.raiz, x, y)) {
+              e.stopPropagation();
+              acoes.abrirRaiz(numero, e.clientX, e.clientY);
+            }
+          }}
+          title={mostrarRaiz && !isDeciduo ? 'Clique na raiz para canal, pino ou núcleo' : undefined}
           style={{
             left: `${((LARGURA_QUADRO - LARGURA_UTIL) / 2 / LARGURA_QUADRO) * 100}%`,
             right: `${((LARGURA_QUADRO - LARGURA_UTIL) / 2 / LARGURA_QUADRO) * 100}%`,
@@ -430,20 +464,6 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
                 <path d={forma.coroa} />
               </clipPath>
             </defs>
-            {mostrarRaiz && !isDeciduo && (
-              // Área clicável só da raiz: abre o painel de canal, pino e núcleo.
-              <path
-                d={forma.raiz}
-                fill="transparent"
-                className="pointer-events-auto cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  acoes.abrirRaiz(numero, e.clientX, e.clientY);
-                }}
-              >
-                <title>{`Dente ${numero} - raiz (canal, pino, núcleo)`}</title>
-              </path>
-            )}
             {mostrarRaiz && corTintaRaiz && (
               <path
                 d={forma.raiz}

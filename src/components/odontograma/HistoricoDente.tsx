@@ -5,7 +5,7 @@ import type { OdontogramaRegistro } from '@/types/database';
 import type { MenuProcedimentoAberto } from '@/components/prontuario/MenuAcoesProcedimento';
 import { agruparBocaToda, formatarMoeda, rotuloRegiaoRegistro } from '@/lib/prontuario';
 import { Trash2, CheckSquare, Square, EyeOff } from 'lucide-react';
-import { BotaoDetalhes, LinhaStatus, ResumoDetalhes, regiaoDoRegistro } from '@/components/prontuario/HistoricoProcedimentos';
+import { BotaoDetalhes, BotaoEtapas, LinhaStatus, ResumoDetalhes, regiaoDoRegistro } from '@/components/prontuario/HistoricoProcedimentos';
 import { posicaoDoClique } from '@/components/prontuario/MenuAcoesProcedimento';
 import { type StatusClinico, dentesDaRegiao, extrairResumoProcedimento } from '@/lib/odontograma/regras';
 import { confirmar } from '@/lib/avisos';
@@ -19,6 +19,7 @@ interface HistoricoDenteProps {
   setFacesSelecionadas: Dispatch<SetStateAction<string[]>>;
   onSelecionarDenteFocado?: (dente: number | null) => void;
   onAbrirDetalhes?: (reg: OdontogramaRegistro) => void;
+  onAbrirEtapas?: (reg: OdontogramaRegistro) => void;
   onEditar?: (reg: OdontogramaRegistro) => void;
   /** Marca os dentes selecionados como ausentes (só quando há algum presente). */
   onMarcarAusente?: () => void;
@@ -36,6 +37,7 @@ export function HistoricoDente({
   setFacesSelecionadas,
   onSelecionarDenteFocado,
   onAbrirDetalhes,
+  onAbrirEtapas,
   onMarcarAusente,
   setMenuProcedimento,
   alterarStatusItem,
@@ -140,6 +142,7 @@ export function HistoricoDente({
                       <span>
                         {statusAtual === 'OBSERVADO' ? '—' : formatarMoeda(Number(item.valor || 0))}
                       </span>
+                      <BotaoEtapas reg={item} onAbrir={onAbrirEtapas} />
                       <BotaoDetalhes reg={item} onAbrir={onAbrirDetalhes} />
                       <button
                         type="button"
