@@ -44,6 +44,7 @@ import dynamic from 'next/dynamic';
 
 const ModalFotoAmpliada = dynamic(() => import('@/components/prontuario/ModalFotoAmpliada').then((m) => m.ModalFotoAmpliada));
 const ModalEditarProcedimento = dynamic(() => import('@/components/prontuario/ModalEditarProcedimento').then((m) => m.ModalEditarProcedimento));
+const ModalEtapasProcedimento = dynamic(() => import('@/components/prontuario/ModalEtapasProcedimento').then((m) => m.ModalEtapasProcedimento));
 const ModalDetalhesProcedimento = dynamic(() => import('@/components/prontuario/ModalDetalhesProcedimento').then((m) => m.ModalDetalhesProcedimento));
 const FinanceiroPaciente = dynamic(() => import('@/components/financeiro/FinanceiroPaciente').then((m) => m.FinanceiroPaciente), {
   loading: () => <Carregando className="p-6 text-sm text-slate-500" />,
@@ -169,6 +170,7 @@ function ConteudoProntuario() {
   const [registroEditando, setRegistroEditando] = useState<OdontogramaRegistro | null>(null);
   // Procedimento com o submenu Endodontia/Implantodontia aberto.
   const [registroDetalhes, setRegistroDetalhes] = useState<OdontogramaRegistro | null>(null);
+  const [registroEtapas, setRegistroEtapas] = useState<OdontogramaRegistro | null>(null);
   const tipoDetalheAberto = registroDetalhes ? tipoDetalhe(registroDetalhes.procedimento) : null;
   const [enviandoFoto, setEnviandoFoto] = useState(false);
 
@@ -744,6 +746,7 @@ function ConteudoProntuario() {
                 denteFocado={denteFocado}
                 onSelecionarDenteFocado={setDenteFocado}
                 onAbrirDetalhes={setRegistroDetalhes}
+                onAbrirEtapas={setRegistroEtapas}
                 onEditar={setRegistroEditando}
               />
             </div>
@@ -757,6 +760,7 @@ function ConteudoProntuario() {
               onExcluir={handleExcluirProcedimento}
               onEditar={setRegistroEditando}
               onDetalhes={setRegistroDetalhes}
+              onEtapas={setRegistroEtapas}
               onAbrirFinanceiro={() => setAbaAtiva('financeiro')}
             />
           </div>
@@ -850,6 +854,17 @@ function ConteudoProntuario() {
           onFechar={() => setRegistroEditando(null)}
           onSalvo={() => {
             setRegistroEditando(null);
+            carregarDados();
+          }}
+        />
+      )}
+      {registroEtapas && (
+        <ModalEtapasProcedimento
+          key={registroEtapas.id}
+          registro={registroEtapas}
+          onFechar={() => setRegistroEtapas(null)}
+          onSalvo={() => {
+            setRegistroEtapas(null);
             carregarDados();
           }}
         />

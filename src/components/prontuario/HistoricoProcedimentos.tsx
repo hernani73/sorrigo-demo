@@ -1,10 +1,10 @@
 'use client';
 
-import { CheckSquare, DollarSign, FileText, Lock, Pencil, Plus, Square, Trash2 } from 'lucide-react';
+import { CheckSquare, ClipboardList, DollarSign, FileText, Lock, Pencil, Plus, Square, Trash2 } from 'lucide-react';
 import type { OdontogramaRegistro } from '@/types/database';
 import { COR_STATUS } from '@/lib/odontograma/formas';
 import { agruparBocaToda, ehBocaToda, extrairDadosProcedimento, formatarMoeda, rotuloRegiaoRegistro } from '@/lib/prontuario';
-import { resumoEndodontia, resumoImplante, tipoDetalhe } from '@/lib/detalhesClinicos';
+import { etapasDoRegistro, resumoEndodontia, resumoImplante, tipoDetalhe } from '@/lib/detalhesClinicos';
 import { useCallback, useEffect, useState } from 'react';
 import { IconeProcedimento } from '@/components/prontuario/IconeProcedimento';
 import { useCatalogoProcedimentos } from '@/lib/useCatalogoProcedimentos';
@@ -104,6 +104,33 @@ export function BotaoDetalhes({
   );
 }
 
+/** Ícone das anotações das etapas; fica azul com o número de anotações quando já há alguma. */
+export function BotaoEtapas({
+  reg,
+  onAbrir,
+}: {
+  reg: OdontogramaRegistro;
+  onAbrir?: (reg: OdontogramaRegistro) => void;
+}) {
+  if (!onAbrir) return null;
+  const qtd = etapasDoRegistro(reg).length;
+  return (
+    <button
+      type="button"
+      onClick={() => onAbrir(reg)}
+      title={qtd ? `Etapas realizadas (${qtd} anotação${qtd > 1 ? 'ões' : ''})` : 'Anotar etapas realizadas'}
+      className={`relative p-0.5 rounded transition ${qtd ? 'text-marca-600 hover:text-marca-700' : 'text-slate-400 hover:text-marca-600'}`}
+    >
+      <ClipboardList className="w-[18px] h-[18px]" />
+      {qtd > 0 && (
+        <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] rounded-full bg-marca-600 text-white text-[9px] leading-[14px] text-center font-bold">
+          {qtd}
+        </span>
+      )}
+    </button>
+  );
+}
+
 /** Linha curta com os dados técnicos gravados ("3 canais · CRT 21,0 / 20,5 / 21,5"). */
 export function ResumoDetalhes({ reg }: { reg: OdontogramaRegistro }) {
   const tipo = tipoDetalhe(reg.procedimento);
@@ -199,6 +226,7 @@ interface HistoricoProcedimentosProps {
   onExcluir: (id: string) => void;
   onEditar: (reg: OdontogramaRegistro) => void;
   onDetalhes?: (reg: OdontogramaRegistro) => void;
+  onEtapas?: (reg: OdontogramaRegistro) => void;
   onAbrirFinanceiro: () => void;
 }
 
@@ -212,6 +240,7 @@ export function HistoricoProcedimentos({
   onExcluir,
   onEditar,
   onDetalhes,
+  onEtapas,
   onAbrirFinanceiro,
 }: HistoricoProcedimentosProps) {
   const [menu, setMenu] = useState<MenuProcedimentoAberto | null>(null);
@@ -372,6 +401,7 @@ export function HistoricoProcedimentos({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
+                          <BotaoEtapas reg={reg} onAbrir={onEtapas} />
                           <BotaoDetalhes reg={reg} onAbrir={onDetalhes} />
                           <button
                             type="button"
@@ -417,6 +447,7 @@ export function HistoricoProcedimentos({
         onFechar={fecharMenu}
         onEditar={onEditar}
         onDetalhes={onDetalhes}
+        onEtapas={onEtapas}
         onStatus={onDefinirStatus}
         onExcluir={(reg) => onExcluir(reg.id)}
       />

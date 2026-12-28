@@ -37,6 +37,7 @@ interface OdontogramaSVGProps {
   onSelecionarDenteFocado?: (dente: number | null) => void;
   /** Abre o submenu Endodontia/Implantodontia do procedimento. */
   onAbrirDetalhes?: (reg: OdontogramaRegistro) => void;
+  onAbrirEtapas?: (reg: OdontogramaRegistro) => void;
   /** Abre a edição do procedimento (menu do clique esquerdo). */
   onEditar?: (reg: OdontogramaRegistro) => void;
 }
@@ -50,6 +51,7 @@ export function OdontogramaSVG({
   denteFocado,
   onSelecionarDenteFocado,
   onAbrirDetalhes,
+  onAbrirEtapas,
   onEditar,
 }: OdontogramaSVGProps) {
   const { menuProcedimento, setMenuProcedimento, fecharMenuProcedimento, menuDente, setMenuDente, fecharMenuDente } =
@@ -861,6 +863,7 @@ export function OdontogramaSVG({
           setFacesSelecionadas={setFacesSelecionadas}
           onSelecionarDenteFocado={onSelecionarDenteFocado}
           onAbrirDetalhes={onAbrirDetalhes}
+          onAbrirEtapas={onAbrirEtapas}
           onEditar={onEditar}
           onMarcarAusente={
             !bocaToda && dentesSelecionados.some((d) => !isDenteAusente(d))
@@ -878,6 +881,7 @@ export function OdontogramaSVG({
         onFechar={fecharMenuProcedimento}
         onEditar={onEditar}
         onDetalhes={onAbrirDetalhes}
+        onEtapas={onAbrirEtapas}
         onStatus={alterarStatusItem}
         onExcluir={async (reg) => {
           if (await confirmar('Deseja remover este procedimento do prontuário?', { perigo: true })) excluirRegistro(reg.id);

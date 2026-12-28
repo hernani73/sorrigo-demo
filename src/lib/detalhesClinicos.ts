@@ -47,6 +47,16 @@ export interface DetalhesImplante {
 export interface DetalhesProcedimento {
   endodontia?: DetalhesEndodontia;
   implante?: DetalhesImplante;
+  /** Anotações das etapas realizadas (qualquer procedimento; na endodontia usa `endodontia.historico`). */
+  etapas?: NotaHistorico[];
+}
+
+/** Anotações das etapas de um procedimento, na ordem em que foram gravadas. */
+export function etapasDoRegistro(reg: Pick<OdontogramaRegistro, 'procedimento' | 'detalhes'>): NotaHistorico[] {
+  const d = reg.detalhes;
+  if (!d) return [];
+  if (tipoDetalhe(reg.procedimento) === 'ENDODONTIA') return d.endodontia?.historico ?? d.etapas ?? [];
+  return d.etapas ?? [];
 }
 
 /** Qual submenu o procedimento abre (pelo nome), ou null. */

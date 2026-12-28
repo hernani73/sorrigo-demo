@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CheckSquare, Eye, FileText, Pencil, Square, Trash2 } from 'lucide-react';
+import { CheckSquare, ClipboardList, Eye, FileText, Pencil, Square, Trash2 } from 'lucide-react';
 import type { OdontogramaRegistro } from '@/types/database';
 import { extrairDadosProcedimento } from '@/lib/prontuario';
-import { tipoDetalhe } from '@/lib/detalhesClinicos';
+import { etapasDoRegistro, tipoDetalhe } from '@/lib/detalhesClinicos';
 
 export type StatusProcedimento = 'OBSERVADO' | 'PLANEJADO' | 'REALIZADO';
 
@@ -19,6 +19,7 @@ interface MenuAcoesProcedimentoProps {
   onFechar: () => void;
   onEditar?: (reg: OdontogramaRegistro) => void;
   onDetalhes?: (reg: OdontogramaRegistro) => void;
+  onEtapas?: (reg: OdontogramaRegistro) => void;
   onStatus: (reg: OdontogramaRegistro, status: StatusProcedimento) => void;
   /** Quem usa o menu é responsável por pedir a confirmação. */
   onExcluir: (reg: OdontogramaRegistro) => void;
@@ -38,6 +39,7 @@ export function MenuAcoesProcedimento({
   onFechar,
   onEditar,
   onDetalhes,
+  onEtapas,
   onStatus,
   onExcluir,
 }: MenuAcoesProcedimentoProps) {
@@ -113,6 +115,12 @@ export function MenuAcoesProcedimento({
         <button type="button" role="menuitem" className={item} onClick={() => executar(() => onDetalhes(reg))}>
           <FileText className="w-[18px] h-[18px] text-marca-600" />
           {tipo === 'ENDODONTIA' ? 'Endodontia (canais e medidas)' : 'Implantodontia (dados do implante)'}
+        </button>
+      )}
+      {onEtapas && (
+        <button type="button" role="menuitem" className={item} onClick={() => executar(() => onEtapas(reg))}>
+          <ClipboardList className="w-[18px] h-[18px] text-marca-600" />
+          Etapas realizadas{etapasDoRegistro(reg).length ? ` (${etapasDoRegistro(reg).length})` : ''}
         </button>
       )}
       <div className="my-1 border-t border-slate-100" />
