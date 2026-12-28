@@ -8,7 +8,9 @@ import {
   formatarDataISO,
   ocupaHorario,
 } from '@/lib/agenda';
-import { useNomesUnidades, usePrestadoresAgenda } from '@/lib/gestao';
+import { useNomesUnidades, usePausasAgenda, usePrestadoresAgenda, useProfissionais } from '@/lib/gestao';
+import { anosAoRedor, comFeriados, pausaNoHorario, pausasDoDia } from '@/lib/pausasAgenda';
+import type { FaixaPausa } from '@/components/agenda/FaixasPausa';
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
 import { anteciparConsulta, invalidarConsulta, useConsulta } from '@/lib/cacheConsultas';
 import { CalendarioFiltros } from '@/components/agenda/CalendarioFiltros';
@@ -142,10 +144,56 @@ export default function AgendaPage() {
     selecionarDia(nova);
   }
 
-  function abrirNovoHorario(hora: string, data: Date = dataSelecionada) {
+  // Pausas da agenda (almoço, férias...): faixas na grade e aviso ao marcar.
+  const { pausas: pausasCadastradas } = usePausasAgenda();
+  // Os feriados nacionais entram sozinhos, como fechamento do dia todo.
+  const pausas = useMemo(() => comFeriados(pausasCadastradas, anosAoRedor(dataISO)), [pausasCadastradas, dataISO]);
+  const { profissionais } = useProfissionais();
+  const nomePorId = useMemo(() => new Map(profissionais.map((p) => [p.id, p.nome])), [profissionais]);
+  const idPorNome = useMemo(() => new Map(profissionais.map((p) => [p.nome, p.id])), [profissionais]);
+  const faixasDoDia = useCallback(
+    (iso: string): FaixaPausa[] =>
+      pausasDoDia(pausas, iso)
+        .filter((t) => {
+          if (t.profissional_id === null) return true;
+          const nome = nomePorId.get(t.profissional_id);
+          return !!nome && (selecaoPrestadores === null || selecaoPrestadores.length === 0 || selecaoPrestadores.includes(nome));
+        })
+        .map((t) => ({
+          chave: `${t.id}-${iso}`,
+          inicio: t.inicio,
+          fim: t.fim,
+          rotulo: t.profissional_id ? `${t.motivo} (${nomePorId.get(t.profissional_id)})` : t.motivo,
+        })),
+    [pausas, nomePorId, selecaoPrestadores]
+  );
+  const fechadosHoje = useMemo(
+    () => pausasDoDia(pausas, dataISO).filter((t) => t.diaTodo),
+    [pausas, dataISO]
+  );
+  const avisoPausa = (iso: string) => (prestador: string, hora: string, duracao: number) => {
+    const t = pausaNoHorario(pausasDoDia(pausas, iso, idPorNome.get(prestador) ?? null), hora, duracao);
+    return t ? (t.profissional_id ? `${t.motivo} de ${prestador}` : t.motivo) : null;
+  };
+
+  // Horário de pausa (almoço, férias...) não abre a marcação direto: pede confirmação antes.
+  const [pausaConfirmada, setPausaConfirmada] = useState(false);
+  function confirmarPausa(rotulo: string) {
+    return confirmar(`Este horário está reservado para "${rotulo}". Só marque se o dentista autorizou. Marcar mesmo assim?`);
+  }
+  async function abrirNovoHorario(hora: string, data: Date = dataSelecionada) {
+    const faixa = faixasDoDia(formatarDataISO(data)).find((f) => hora >= f.inicio && hora < f.fim);
+    if (faixa && !(await confirmarPausa(faixa.rotulo))) return;
+    setPausaConfirmada(Boolean(faixa));
     setHoraModal(hora);
     setDataModal(data);
     setModalAberto(true);
+  }
+
+  /** Pausa que a consulta passaria a ocupar (mover, colar ou esticar); null = livre. */
+  function pausaPara(prestador: string, data: string, hora: string, duracao: number) {
+    const t = pausaNoHorario(pausasDoDia(pausas, data, idPorNome.get(prestador) ?? null), hora, duracao);
+    return t ? (t.profissional_id ? `${t.motivo} de ${prestador}` : t.motivo) : null;
   }
 
   function abrirDia(data: Date) {
@@ -156,6 +204,8 @@ export default function AgendaPage() {
   const acoes = useAcoesAgendamento(carregarAgendamentos, clinica);
 
   async function alterarDuracao(item: Agendamento, duracao: number) {
+    const pausaNova = ocupaHorario(item) ? pausaPara(item.prestador, item.data, item.hora_inicio.slice(0, 5), duracao) : null;
+    if (pausaNova && !(await confirmarPausa(pausaNova))) return;
     const conflito = conflitoDeHorario(item, duracao, agendamentos);
     if (
       conflito &&
@@ -183,6 +233,8 @@ export default function AgendaPage() {
   async function moverOuCopiar(item: Agendamento, alvo: AlvoAgenda, copiar: boolean) {
     if (!copiar && alvo.data === item.data && alvo.hora === item.hora_inicio.slice(0, 5)) return;
     const duracao = item.duracao_minutos || 30;
+    const pausaNoAlvo = ocupaHorario(item) ? pausaPara(item.prestador, alvo.data, alvo.hora, duracao) : null;
+    if (pausaNoAlvo && !(await confirmarPausa(pausaNoAlvo))) return;
     const conflito = ocupaHorario(item)
       ? conflitoDeHorario(
           { id: copiar ? '' : item.id, data: alvo.data, prestador: item.prestador, hora_inicio: alvo.hora },
@@ -287,7 +339,7 @@ export default function AgendaPage() {
       const matchTexto =
         !buscaTexto.trim() ||
         ag.paciente_nome.toLowerCase().includes(buscaTexto.toLowerCase()) ||
-        ag.procedimento.toLowerCase().includes(buscaTexto.toLowerCase());
+        (ag.procedimento ?? '').toLowerCase().includes(buscaTexto.toLowerCase());
 
       return matchPrestador && matchUnidade && matchTexto;
     });
@@ -298,7 +350,7 @@ export default function AgendaPage() {
 
   // Pendências do dia: consultas sem confirmação e desmarcadas pelo paciente.
   const pendencias = useMemo(() => {
-    const consultas = agendamentosFiltrados.filter((ag) => !ag.procedimento.startsWith('COMPROMISSO'));
+    const consultas = agendamentosFiltrados.filter((ag) => !(ag.procedimento ?? '').startsWith('COMPROMISSO'));
     return {
       semConfirmacao: consultas.filter((ag) => ag.status === 'AGENDADO').length,
       semLembrete: consultas.filter((ag) => ag.status === 'AGENDADO' && !ag.lembrete_enviado_em).length,
@@ -496,6 +548,7 @@ export default function AgendaPage() {
               modoCopia={Boolean(copiando)}
               onRedimensionar={redimensionar.iniciar}
               arrastandoId={redimensionar.arrastandoId}
+              faixasDoDia={faixasDoDia}
             />
           )
         ) : (
@@ -503,6 +556,15 @@ export default function AgendaPage() {
           {carregando ? (
             <Carregando texto="Carregando agenda..." className="p-8 text-center text-sm text-slate-400" />
           ) : (
+            <>
+            {fechadosHoje.length > 0 && (
+              <div className="m-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-700">
+                <strong>Agenda fechada o dia todo:</strong>{' '}
+                {fechadosHoje
+                  .map((t) => (t.profissional_id ? `${t.motivo} (${nomePorId.get(t.profissional_id) ?? 'dentista'})` : `${t.motivo} (clínica toda)`))
+                  .join(', ')}
+              </div>
+            )}
             <GradeDia
               dataISO={dataISO}
               agendamentos={agendamentosNaGrade}
@@ -512,7 +574,9 @@ export default function AgendaPage() {
               moverArrastandoId={mover.arrastandoId}
               onRedimensionar={redimensionar.iniciar}
               arrastandoId={redimensionar.arrastandoId}
+              faixas={faixasDoDia(dataISO)}
             />
+            </>
           )}
         </div>
         )}
@@ -573,6 +637,7 @@ export default function AgendaPage() {
           )}
           prestadores={prestadores}
           unidades={unidades}
+          avisoPausa={pausaConfirmada ? undefined : avisoPausa(formatarDataISO(dataModal))}
           onFechar={() => setModalAberto(false)}
           onSalvo={() => {
             setModalAberto(false);

@@ -13,6 +13,9 @@ import {
 import { AlertTriangle, ClipboardList, Printer, Save } from 'lucide-react';
 import { avisar } from '@/lib/avisos';
 import { Carregando } from '@/components/ui/Carregando';
+import { AssistenteIA } from './AssistenteIA';
+import { AssinarDocumento } from '@/components/AssinarDocumento';
+import { useClinicaAtual } from '@/lib/useClinicaAtual';
 
 interface AbaAnamneseProps {
   pacienteId: string;
@@ -26,6 +29,7 @@ interface AbaAnamneseProps {
  * salvas (inclusive de perguntas que foram desativadas depois, para não perder nada).
  */
 export function AbaAnamnese({ pacienteId, pacienteNome, anamnese, onSalvo }: AbaAnamneseProps) {
+  const clinicaNome = useClinicaAtual()?.nome;
   const [perguntas, setPerguntas] = useState<PerguntaAnamnese[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [respostas, setRespostas] = useState<Record<string, RespostaAnamnese>>({});
@@ -109,6 +113,8 @@ export function AbaAnamnese({ pacienteId, pacienteNome, anamnese, onSalvo }: Aba
     <div className="space-y-4">
       <style>{`@media print { body * { visibility: hidden; } #anamnese-impressao, #anamnese-impressao * { visibility: visible; } #anamnese-impressao { position: absolute; inset: 0; padding: 24px; } .sem-impressao { display: none !important; } }`}</style>
 
+      <AssistenteIA pacienteId={pacienteId} />
+
       <div className="flex flex-wrap items-center justify-between gap-3 sem-impressao">
         <div>
           <h2 className="font-bold text-slate-800 flex items-center gap-2">
@@ -139,6 +145,22 @@ export function AbaAnamnese({ pacienteId, pacienteNome, anamnese, onSalvo }: Aba
           </button>
         </div>
       </div>
+
+      <AssinarDocumento
+        titulo={`Anamnese - ${pacienteNome}`}
+        cabecalho={clinicaNome}
+        texto={[
+          `ANAMNESE - ${pacienteNome}`,
+          `Data: ${new Date().toLocaleDateString('pt-BR')}`,
+          '',
+          ...linhas.map((r) => {
+            const resposta = r.tipo === 'TEXTO' ? r.resposta : r.resposta === 'SIM' ? 'Sim' : r.resposta === 'NAO' ? 'Não' : '';
+            const detalhe = r.tipo !== 'TEXTO' && r.resposta === 'SIM' && r.detalhe ? ` (${r.detalhe})` : '';
+            return `${r.pergunta}: ${resposta || '-'}${detalhe}`;
+          }),
+          ...(observacoes.trim() ? ['', `Observações do profissional: ${observacoes.trim()}`] : []),
+        ].join('\n')}
+      />
 
       <div id="anamnese-impressao" className="space-y-4">
         <div className="hidden print:block">

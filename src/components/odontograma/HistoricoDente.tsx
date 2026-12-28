@@ -62,7 +62,9 @@ export function HistoricoDente({
       const listaHistoricoDente = registrosVisiveis.filter((r) =>
         (rotuloRegiaoRegistro(r.procedimento)
           ? dentesDaRegiao(r.procedimento, r.numero_dente)
-          : [r.numero_dente]
+          : r.numero_dente == null
+            ? []
+            : [r.numero_dente]
         ).some((d) => dentesOrdenados.includes(d))
       );
 
@@ -114,7 +116,11 @@ export function HistoricoDente({
                   <div
                     key={item.id}
                     onClick={(e) => setMenuProcedimento(posicaoDoClique(e, item))}
-                    title="Clique para ver as opções do procedimento"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setMenuProcedimento(posicaoDoClique(e, item));
+                    }}
+                    title="Clique ou use o botão direito para ver as opções do procedimento"
                     className="px-3 py-1 flex items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer"
                   >
                     <div className="min-w-0">

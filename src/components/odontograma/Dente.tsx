@@ -6,6 +6,7 @@ import { RotateCcw } from 'lucide-react';
 import { COR_RAIZ_SELECIONADA, COR_STATUS, FORMAS_DENTE, OPACIDADE_TINTA_RAIZ, FORMAS_IMPLANTE, type TipoDente } from '@/lib/odontograma/formas';
 import { vizinhosNaTela } from '@/lib/odontograma/dentes';
 import type { OutrosProcedimentos } from '@/lib/odontograma/analise';
+import type { AlteracaoDental } from '@/lib/odontograma/alteracoes';
 import type { MaterialCoroa, RestauracaoIndireta, Retentor, StatusClinico } from '@/lib/odontograma/regras';
 import { acionavelPorTeclado } from '@/lib/teclado';
 
@@ -32,6 +33,25 @@ const NOMES_DECIDUOS = [
   'primeiro-molar',
   'segundo-molar',
 ] as const;
+
+/** Ponta de seta no ápice do canal: o path começa no ápice e segue até a câmara pulpar. */
+function pontaDoCanal(d: string): string {
+  const n = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  if (n.length < 4) return '';
+  const [x0, y0, x1, y1] = n as [number, number, number, number];
+  let dx = x0 - x1;
+  let dy = y0 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  dx /= len;
+  dy /= len;
+  // ponta no ápice (apontando para fora do canal), base 5 unidades para dentro
+  const comp = 5;
+  const larg = 3.2;
+  const bx = x0 - dx * comp;
+  const by = y0 - dy * comp;
+  const f = (v: number) => v.toFixed(2);
+  return `${f(x0 + dx * 1.5)},${f(y0 + dy * 1.5)} ${f(bx - dy * larg)},${f(by + dx * larg)} ${f(bx + dy * larg)},${f(by - dx * larg)}`;
+}
 
 export type FaceCor = 'Oclusal' | 'Vestibular' | 'Lingual' | 'Mesial' | 'Distal';
 
@@ -99,6 +119,7 @@ export interface DadosDente {
   ligaBaseEsq: boolean;
   ligaBaseDir: boolean;
   outros: OutrosProcedimentos | null;
+  alteracoes: AlteracaoDental[];
   /** O número aparece neste dente (e não só no de cima da mesma posição). */
   numeroProprioNaLinha: boolean;
   /** Texto do número na tela. Posição trocada à mão: só o dígito da posição (muda a aparência, não o número). */
@@ -120,6 +141,8 @@ export interface AcoesDente {
   alternarFace: (numero: number, face: string) => void;
   restaurarAusente: (numero: number) => void;
   abrirMenu: (pedido: MenuDentePedido) => void;
+  /** Clique na raiz: abre o painel de canal / pino / núcleo. */
+  abrirRaiz: (numero: number, x: number, y: number) => void;
 }
 
 interface DenteProps {
@@ -187,14 +210,14 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
           }
           className={`flex flex-col items-center justify-between w-full min-h-[140px] baixa:min-h-[88px] p-0.5 rounded border border-dashed cursor-pointer transition ${
             isDenteSelecionado
-              ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-400'
+              ? 'border-violet-500 bg-transparent ring-2 ring-violet-300/70'
               : 'border-slate-400 bg-white/40 hover:border-blue-400 hover:bg-blue-50/60'
           }`}
         >
           {!isInferior && (
             <span
               className={`text-xs font-bold ${
-                isDenteSelecionado ? 'text-blue-700' : 'text-slate-600 line-through'
+                isDenteSelecionado ? 'text-slate-700' : 'text-slate-600 line-through'
               }`}
             >
               {d.rotulo}
@@ -213,13 +236,15 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
                     y="40"
                     width="14"
                     height="10"
-                    fill="#94a3b8"
+                    fill={visualAusente.corImplante}
+                    fillOpacity="0.75"
                     stroke={visualAusente.corImplante}
                     strokeWidth="1.8"
                   />
                   <path
                     d="M21,12 L39,12 L37,40 L23,40 Z"
-                    fill="#cbd5e1"
+                    fill={visualAusente.corImplante}
+                    fillOpacity="0.45"
                     stroke={visualAusente.corImplante}
                     strokeWidth="2"
                   />
@@ -276,7 +301,7 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
           {isInferior && (
             <span
               className={`text-xs font-bold ${
-                isDenteSelecionado ? 'text-blue-700' : 'text-slate-600 line-through'
+                isDenteSelecionado ? 'text-slate-700' : 'text-slate-600 line-through'
               }`}
             >
               {d.rotulo}
@@ -405,6 +430,20 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
                 <path d={forma.coroa} />
               </clipPath>
             </defs>
+            {mostrarRaiz && !isDeciduo && (
+              // Área clicável só da raiz: abre o painel de canal, pino e núcleo.
+              <path
+                d={forma.raiz}
+                fill="transparent"
+                className="pointer-events-auto cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  acoes.abrirRaiz(numero, e.clientX, e.clientY);
+                }}
+              >
+                <title>{`Dente ${numero} - raiz (canal, pino, núcleo)`}</title>
+              </path>
+            )}
             {mostrarRaiz && corTintaRaiz && (
               <path
                 d={forma.raiz}
@@ -417,11 +456,14 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
             )}
 
             {visual.implante && (
-              // O implante mantém a cor do titânio; o status aparece no contorno e no pescoço.
-              <g fill="none" stroke={visual.corImplante} strokeLinejoin="round">
-                <path d={formaImplante.contorno} strokeWidth="0.8" />
-                <path d={formaImplante.colar} strokeWidth="1.8" />
-                {visual.pilar && !visual.coroa && <path d={formaImplante.pilar} strokeWidth="0.8" />}
+              // O implante é preenchido com a cor do status (azul realizado, vermelho a realizar,
+              // verde observado), para não depender só do contorno fino.
+              <g fill={visual.corImplante} stroke={visual.corImplante} strokeLinejoin="round">
+                <path d={formaImplante.contorno} fillOpacity="0.5" strokeWidth="1.4" />
+                <path d={formaImplante.colar} fillOpacity="0.8" strokeWidth="2.4" />
+                {visual.pilar && !visual.coroa && (
+                  <path d={formaImplante.pilar} fillOpacity="0.65" strokeWidth="1.2" />
+                )}
               </g>
             )}
 
@@ -549,9 +591,10 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
                 </g>
                 <path
                   d={forma.coroa}
-                  fill="none"
+                  fill={visual.corCoroa}
+                  fillOpacity="0.4"
                   stroke={visual.corCoroa}
-                  strokeWidth="1.5"
+                  strokeWidth="2.2"
                   strokeDasharray={tracejado(visual.coroaPlanejada)}
                 />
                 <path d={forma.margem} fill="none" stroke={visual.corCoroa} strokeWidth="2" strokeLinecap="round" />
@@ -581,10 +624,26 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
             )}
 
             {visual.canal && !visual.implante && (
-              <g stroke={visual.corCanal} strokeWidth="2.3" strokeLinecap="round" fill="none">
-                {forma.canais.map((canal) => (
-                  <path key={canal} d={canal} />
-                ))}
+              <g strokeLinecap="round" strokeLinejoin="round" fill="none">
+                {forma.canais.map((canal) => {
+                  const ponta = pontaDoCanal(canal);
+                  return (
+                    <g key={canal}>
+                      {/* halo branco fino por baixo: a cor se destaca da raiz */}
+                      <path d={canal} stroke="#ffffff" strokeWidth="4.6" strokeOpacity="0.85" />
+                      <path d={canal} stroke={visual.corCanal} strokeWidth="2.6" />
+                      {/* ponta de seta no ápice, como no EasyDental */}
+                      <polygon
+                        points={ponta}
+                        fill={visual.corCanal}
+                        stroke="#ffffff"
+                        strokeWidth="1"
+                        strokeOpacity="0.85"
+                        paintOrder="stroke"
+                      />
+                    </g>
+                  );
+                })}
               </g>
             )}
 
@@ -700,8 +759,8 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
             rx="50"
             ry="42"
             fill="none"
-            stroke={isDenteSelecionado ? '#2563eb' : '#c4c4c4'}
-            strokeWidth={isDenteSelecionado ? 6 : 4}
+            stroke="#c4c4c4"
+            strokeWidth="4"
             className="pointer-events-none"
           />
 
@@ -723,7 +782,7 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
     // Número do dente: sempre visível, em negrito e com bom contraste
     const classeNumero = `text-[14px] baixa:text-[12px] font-semibold leading-none ${
       isDenteSelecionado
-        ? 'text-blue-700 font-bold'
+        ? 'text-slate-700 font-bold'
         : isDeciduo
         ? 'text-marca-700'
         : 'text-slate-400'
@@ -789,6 +848,14 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
     // Bolinha de "outros procedimentos" e botão de restaurar dente marcado como ausente.
     const indicadoresDoDente = (
       <>
+        {d.alteracoes.length > 0 && (
+          <span
+            title={`Alteração no dente ${numero}:\n• ${d.alteracoes.map((a) => a.nome).join('\n• ')}`}
+            className="text-[9px] leading-none font-bold text-amber-800 bg-amber-100 border border-amber-400 rounded px-0.5 py-px shrink-0"
+          >
+            {d.alteracoes.map((a) => a.sigla).join(' ')}
+          </span>
+        )}
         {outros && (
           <span
             title={`Outros procedimentos no dente ${numero}:\n• ${outros.nomes.join('\n• ')}`}
@@ -832,7 +899,7 @@ function DenteBase({ numero, isInferior, permNumero, decNumero, d, acoes }: Dent
     return (
       <div
         onContextMenu={abrirMenuContexto}
-        className={`relative flex flex-col items-center w-full py-0.5 baixa:py-0 rounded-md border transition ${isDenteSelecionado ? 'bg-white/75 border-blue-300 shadow-xs' : 'border-transparent'}`}
+        className={`relative flex flex-col items-center w-full py-0.5 baixa:py-0 rounded-md border transition ${isDenteSelecionado ? 'border-violet-500 ring-2 ring-violet-300/70' : 'border-transparent'}`}
       >
         {!isInferior ? (
           <>

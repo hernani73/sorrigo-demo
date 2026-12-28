@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { PointerEvent, ReactNode } from 'react';
+import { useState, type PointerEvent, type ReactNode } from 'react';
 import { BellRing, Copy, ExternalLink, Mail, MessageCircle, Star, Trash2, User } from 'lucide-react';
 import {
   type Agendamento,
@@ -11,6 +11,8 @@ import {
   minutosParaHora,
 } from '@/lib/agenda';
 import { ImgPrivada } from '@/components/ArquivoPrivado';
+import { ModalMensagemIA } from '@/components/ia/ModalMensagemIA';
+import { gerarMensagemIA } from '@/lib/ia/cliente';
 
 interface CartaoAgendamentoProps {
   item: Agendamento;
@@ -84,7 +86,8 @@ export function CartaoAgendamento({
   arrastando,
   preencher,
 }: CartaoAgendamentoProps) {
-  const ehCompromisso = item.procedimento.startsWith('COMPROMISSO');
+  const [iaAberta, setIaAberta] = useState(false);
+  const ehCompromisso = (item.procedimento ?? '').startsWith('COMPROMISSO');
   const desmarcado = item.status === 'DESMARCADO';
   const horaFim = minutosParaHora(
     horaParaMinutos(item.hora_inicio) + (item.duracao_minutos || 30)
@@ -147,6 +150,24 @@ export function CartaoAgendamento({
             >
               <MessageCircle size={13} /> WhatsApp
             </button>
+          )}
+          {!ehCompromisso && !desmarcado && item.paciente_id && (
+            <button
+              type="button"
+              onClick={() => setIaAberta(true)}
+              title="Escrever a mensagem de confirmação com IA"
+              className="inline-flex items-center gap-1 text-[12px] font-bold bg-violet-600 text-white px-2 py-0.5 rounded hover:bg-violet-700 transition"
+            >
+              ✨ IA
+            </button>
+          )}
+          {iaAberta && item.paciente_id && (
+            <ModalMensagemIA
+              titulo="Mensagem de confirmação"
+              telefone={item.pacientes?.telefone}
+              gerar={(tom) => gerarMensagemIA({ tipo: 'confirmacao', pacienteId: item.paciente_id as string, agendamentoId: item.id, tom })}
+              onFechar={() => setIaAberta(false)}
+            />
           )}
           {!ehCompromisso && !desmarcado && temEmail && (
             <button

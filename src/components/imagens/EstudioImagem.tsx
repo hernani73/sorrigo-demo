@@ -92,7 +92,7 @@ export function EstudioImagem({ imagemUrl, titulo, pacienteId, imagensPaciente =
         modo === m ? 'bg-marca-600 text-white' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
       }`}
     >
-      <Icone size={16} /> {rotulo}
+      <Icone size={16} /> <span className="hidden sm:inline">{rotulo}</span>
     </button>
   );
 
@@ -120,8 +120,8 @@ export function EstudioImagem({ imagemUrl, titulo, pacienteId, imagensPaciente =
       <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border-b border-slate-700 px-3 py-2 shrink-0">
         <div className="min-w-0">
           <div className="text-sm font-bold text-white truncate">Estúdio de Imagem{titulo ? ` — ${titulo}` : ''}</div>
-          <div className="text-[13px] text-slate-300">
-            {modo === 'ver' && 'Arraste para mover • Role o mouse para zoom • Duplo clique restaura'}
+          <div className="hidden sm:block text-[13px] text-slate-300">
+            {modo === 'ver' && 'Arraste para mover • Mouse: role para zoom • Celular: pinça com dois dedos • Duplo toque restaura'}
             {modo === 'comparar' && 'Compare antes e depois lado a lado • Os dois lados podem andar juntos'}
             {modo === 'editar' && 'Desenhe para simular tratamentos e planejar • O original não é alterado'}
           </div>
@@ -137,7 +137,7 @@ export function EstudioImagem({ imagemUrl, titulo, pacienteId, imagensPaciente =
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold"
             title="Abrir imagem original em nova aba"
           >
-            <Maximize2 size={16} /> Original
+            <Maximize2 size={16} /> <span className="hidden sm:inline">Original</span>
           </LinkPrivado>
           <button
             type="button"
@@ -145,7 +145,7 @@ export function EstudioImagem({ imagemUrl, titulo, pacienteId, imagensPaciente =
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-bold"
             title="Fechar (ESC)"
           >
-            <X size={18} /> Fechar
+            <X size={18} /> <span className="hidden sm:inline">Fechar</span>
           </button>
         </div>
       </div>

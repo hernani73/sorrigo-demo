@@ -44,6 +44,14 @@ export function VisorImagem({
   const [emArrasto, setEmArrasto] = useState(false);
   const arrastando = useRef(false);
   const ultimo = useRef({ x: 0, y: 0 });
+  // Celular: pinça (dois dedos) dá zoom e arrasta ao mesmo tempo.
+  const toques = useRef(new Map<number, { x: number; y: number }>());
+  const pinca = useRef<{ dist: number; zoom: number; meio: { x: number; y: number } } | null>(null);
+
+  function distEMeio() {
+    const [a, b] = [...toques.current.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), meio: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+  }
 
   function zoom(delta: number) {
     onVista((v) => ({ ...v, zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number((v.zoom + delta).toFixed(2)))) }));
@@ -63,23 +71,45 @@ export function VisorImagem({
         style={{ cursor: emArrasto ? 'grabbing' : 'grab' }}
         onWheel={(e) => zoom(e.deltaY < 0 ? 0.15 : -0.15)}
         onPointerDown={(e) => {
+          toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (toques.current.size >= 2) {
+            arrastando.current = false;
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            pinca.current = { ...distEMeio(), zoom: vista.zoom };
+            return;
+          }
           arrastando.current = true;
           setEmArrasto(true);
           ultimo.current = { x: e.clientX, y: e.clientY };
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
+          if (toques.current.has(e.pointerId)) toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const p = pinca.current;
+          if (p && toques.current.size >= 2) {
+            const { dist, meio } = distEMeio();
+            const dx = meio.x - p.meio.x;
+            const dy = meio.y - p.meio.y;
+            const novo = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number((p.zoom * (dist / p.dist)).toFixed(3))));
+            pinca.current = { ...p, meio };
+            onVista((v) => ({ ...v, zoom: novo, x: v.x + dx, y: v.y + dy }));
+            return;
+          }
           if (!arrastando.current) return;
           const dx = e.clientX - ultimo.current.x;
           const dy = e.clientY - ultimo.current.y;
           ultimo.current = { x: e.clientX, y: e.clientY };
           onVista((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          toques.current.delete(e.pointerId);
+          if (toques.current.size < 2) pinca.current = null;
           arrastando.current = false;
           setEmArrasto(false);
         }}
-        onPointerCancel={() => {
+        onPointerCancel={(e) => {
+          toques.current.delete(e.pointerId);
+          if (toques.current.size < 2) pinca.current = null;
           arrastando.current = false;
           setEmArrasto(false);
         }}

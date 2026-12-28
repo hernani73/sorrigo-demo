@@ -1,5 +1,6 @@
 'use client';
 
+import { Identificacao } from '@/components/legal/Identificacao';
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -247,7 +248,12 @@ export default function LoginPage() {
               <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="hover:text-marca-600 hover:underline">
                 Privacidade (LGPD)
               </a>
+              {' · '}
+              <a href="/status" target="_blank" rel="noopener noreferrer" className="hover:text-marca-600 hover:underline">
+                Status do sistema
+              </a>
             </p>
+            <Identificacao className="text-center text-stone-400" />
           </form>
         </main>
       </div>

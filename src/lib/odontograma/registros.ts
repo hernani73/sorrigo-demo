@@ -7,7 +7,7 @@ export const PROCEDIMENTO_AUSENTE = 'Dente Ausente / Removido do Odontograma';
 export interface LancamentoProcedimento {
   pacienteId: string;
   nomeProcedimento: string;
-  /** Boca toda: um registro só (a coluna numero_dente exige um número, guarda 11). */
+  /** Boca toda: um registro só, sem dente (numero_dente fica vazio). */
   bocaToda: boolean;
   dentes: number[];
   faces: string[];
@@ -20,7 +20,7 @@ export interface LancamentoProcedimento {
 /** Registros a inserir para um lançamento: o valor é dividido entre os dentes e vários dentes viram "Grupo". */
 export function montarRegistrosProcedimento(l: LancamentoProcedimento) {
   const valorNumerico = l.status === 'OBSERVADO' ? 0 : l.valor ? parseFloat(l.valor.replace(',', '.')) || 0 : 0;
-  const dentes = l.bocaToda ? [11] : l.dentes;
+  const dentes: (number | null)[] = l.bocaToda ? [null] : l.dentes;
   const valorPorDente = dentes.length > 1 ? Number((valorNumerico / dentes.length).toFixed(2)) : valorNumerico;
   const descricao = dentes.length > 1 ? `${l.nomeProcedimento} (Grupo: Dentes ${dentes.join(', ')})` : l.nomeProcedimento;
   return dentes.map((numero) => ({

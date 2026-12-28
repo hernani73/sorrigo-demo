@@ -50,6 +50,12 @@ export function EditorImagem({
   const [brilho, setBrilho] = useState(100);
   const [contraste, setContraste] = useState(100);
   const [zoom, setZoom] = useState(1);
+  // Celular: o painel de ferramentas fica recolhido para a foto ocupar a tela.
+  const [painelAberto, setPainelAberto] = useState(false);
+  // Zoom por pinça (dois dedos) e arrasto com dois dedos.
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  const toques = useRef(new Map<number, { x: number; y: number }>());
+  const pinca = useRef<{ dist: number; zoom: number; meio: { x: number; y: number } } | null>(null);
   // Completar dentes
   const [modelo, setModelo] = useState<Regiao | null>(null);
   const [largPct, setLargPct] = useState(100);
@@ -256,7 +262,7 @@ export function EditorImagem({
   async function selecionarComSAM(t: Traco) {
     const img = imgRef.current;
     const c = canvasRef.current;
-    setSelecionando('Selecionando o dente...');
+    setSelecionando(samEstado === 'pronto' ? 'Selecionando o dente...' : 'Preparando a IA, aguarde...');
     try {
       if (img && c) {
         const r = await selecionarDenteSAM(img, t.pts, c.width, c.height);
@@ -276,6 +282,8 @@ export function EditorImagem({
 
   function aoPressionar(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!pronto) return;
+    // um dente por vez: o modelo não aceita duas seleções ao mesmo tempo
+    if (selecionando && ferramenta === 'clarear' && claForma === 'dente') return;
     const p = ponto(e);
     if (ferramenta === 'texto') {
       if (!texto.trim()) {
@@ -340,7 +348,8 @@ export function EditorImagem({
       setModelo(r && r.w >= 8 && r.h >= 8 ? r : null);
       return;
     }
-    if (t.f === 'clarear' && t.forma === 'dente' && samEstado === 'pronto') {
+    // Ainda baixando/preparando: espera a IA em vez de cair na seleção reserva (o círculo em volta do clique).
+    if (t.f === 'clarear' && t.forma === 'dente' && samEstado !== 'nenhum' && samEstado !== 'erro') {
       void selecionarComSAM(t);
       return;
     }
@@ -553,6 +562,60 @@ export function EditorImagem({
         ? 'border-marca-400 bg-marca-600 text-white shadow-md shadow-marca-900/40'
         : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:border-slate-500'
     }`;
+  function distEMeio() {
+    const [a, b] = [...toques.current.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), meio: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+  }
+
+  function aoPressionarToque(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (e.pointerType === 'touch') {
+      toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (toques.current.size >= 2) {
+        // Segundo dedo: vira gesto de zoom/arrasto; cancela o traço que o primeiro dedo começou.
+        atual.current = null;
+        redesenhar();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const { dist, meio } = distEMeio();
+        pinca.current = { dist, zoom, meio };
+        return;
+      }
+    }
+    aoPressionar(e);
+  }
+
+  function aoMoverToque(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (e.pointerType === 'touch' && toques.current.has(e.pointerId)) {
+      toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    const p = pinca.current;
+    const area = areaRef.current;
+    if (p && area && toques.current.size >= 2) {
+      const { dist, meio } = distEMeio();
+      const novoZoom = Math.min(5, Math.max(0.5, p.zoom * (dist / p.dist)));
+      const r = area.getBoundingClientRect();
+      // ponto da imagem que estava sob os dedos continua sob eles (zoom + arrasto juntos)
+      const fx = (area.scrollLeft + p.meio.x - r.left) / area.scrollWidth;
+      const fy = (area.scrollTop + p.meio.y - r.top) / area.scrollHeight;
+      setZoom(novoZoom);
+      requestAnimationFrame(() => {
+        area.scrollLeft = fx * area.scrollWidth - (meio.x - r.left);
+        area.scrollTop = fy * area.scrollHeight - (meio.y - r.top);
+      });
+      pinca.current = { ...p, meio };
+      return;
+    }
+    aoMover(e);
+  }
+
+  function aoSoltarToqueId(e: React.PointerEvent<HTMLCanvasElement>) {
+    toques.current.delete(e.pointerId);
+    if (pinca.current) {
+      if (toques.current.size < 2) pinca.current = null;
+      return;
+    }
+    aoSoltar();
+  }
+
   const pilula =
     'inline-flex items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-700 transition disabled:opacity-40 disabled:hover:bg-slate-800';
 
@@ -572,9 +635,11 @@ export function EditorImagem({
               : '';
 
   return (
-    <div className="flex flex-1 min-h-0 bg-slate-950">
-      {/* Painel de ferramentas */}
-      <aside className="w-64 sm:w-72 shrink-0 overflow-y-auto bg-slate-900 border-r border-slate-700 p-3 space-y-5 text-slate-100">
+    <div className="flex flex-col md:flex-row flex-1 min-h-0 bg-slate-950">
+      {/* Painel de ferramentas: lateral no computador; no celular fica embaixo e recolhido */}
+      <aside
+        className={`${painelAberto ? 'block' : 'hidden'} md:block order-last md:order-first w-full md:w-72 max-h-[42vh] md:max-h-none shrink-0 overflow-y-auto bg-slate-900 border-t md:border-t-0 md:border-r border-slate-700 p-3 space-y-5 text-slate-100`}
+      >
         <Secao titulo="Desenhar">
           <div className="grid grid-cols-4 gap-1.5">
             {ferramentas.map(({ id, rotulo, Icone }) => (
@@ -709,12 +774,12 @@ export function EditorImagem({
 
       {/* Área principal: barra enxuta + foto grande */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <div className="flex flex-wrap items-center gap-2 bg-slate-900 border-b border-slate-700 px-3 py-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 md:gap-2 bg-slate-900 border-b border-slate-700 px-2 md:px-3 py-1.5 md:py-2 shrink-0">
           <button type="button" className={pilula} onClick={desfazer} disabled={tracos.length === 0} title="Desfazer (Ctrl+Z)">
-            <Undo2 size={16} /> Desfazer <kbd className="text-[11px] text-slate-400">Ctrl+Z</kbd>
+            <Undo2 size={16} /> <span className="hidden sm:inline">Desfazer</span> <kbd className="hidden md:inline text-[11px] text-slate-400">Ctrl+Z</kbd>
           </button>
           <button type="button" className={pilula} onClick={refazerUltimo} disabled={refazer.length === 0} title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)">
-            <Redo2 size={16} /> Refazer <kbd className="text-[11px] text-slate-400">Ctrl+Y</kbd>
+            <Redo2 size={16} /> <span className="hidden sm:inline">Refazer</span> <kbd className="hidden md:inline text-[11px] text-slate-400">Ctrl+Y</kbd>
           </button>
           <button
             type="button"
@@ -727,13 +792,17 @@ export function EditorImagem({
             }}
             disabled={tracos.length === 0}
           >
-            <Eraser size={16} /> Limpar
+            <Eraser size={16} /> <span className="hidden sm:inline">Limpar</span>
           </button>
-          <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-300 ml-1">
-            Zoom
-            <input type="range" min={50} max={400} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} className="w-28 accent-marca-500" />
-            {Math.round(zoom * 100)}%
-          </label>
+          <button type="button" className={`${pilula} md:hidden`} onClick={() => setPainelAberto((v) => !v)}>
+            {painelAberto ? 'Fechar ferramentas' : 'Ferramentas'}
+          </button>
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 ml-1">
+            <button type="button" className={pilula} onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))} title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
+            <button type="button" className={pilula} onClick={() => setZoom(1)} title="Ajustar à tela">{Math.round(zoom * 100)}%</button>
+            <button type="button" className={pilula} onClick={() => setZoom((z) => Math.min(5, +(z + 0.25).toFixed(2)))} title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+            <input type="range" min={50} max={400} value={Math.min(400, Math.round(zoom * 100))} onChange={(e) => setZoom(Number(e.target.value) / 100)} className="hidden md:block w-28 accent-marca-500" aria-label="Zoom" />
+          </div>
           <div className="flex-1" />
           {pacienteId && (
             <>
@@ -741,7 +810,7 @@ export function EditorImagem({
                 value={tituloNovo}
                 onChange={(e) => setTituloNovo(e.target.value)}
                 placeholder="Título da nova imagem"
-                className="rounded-lg px-2.5 py-1.5 text-xs text-slate-900 w-52"
+                className="rounded-lg px-2.5 py-1.5 text-xs text-slate-900 w-full sm:w-52"
               />
               <select value={tipoNovo} onChange={(e) => setTipoNovo(e.target.value as TipoExame)} className="rounded-lg px-2 py-1.5 text-xs text-slate-900">
                 <option value="DOCUMENTACAO">Documentação / foto</option>
@@ -752,7 +821,7 @@ export function EditorImagem({
             </>
           )}
           <button type="button" onClick={baixar} disabled={!pronto} className={pilula}>
-            <Download size={16} /> Baixar PNG
+            <Download size={16} /> <span className="hidden sm:inline">Baixar PNG</span>
           </button>
           {pacienteId && (
             <button
@@ -770,7 +839,7 @@ export function EditorImagem({
           <div className="bg-sky-950/60 border-b border-sky-900 px-3 py-1 text-[12px] text-sky-200 shrink-0">{dicaFerramenta}</div>
         )}
 
-        <div className="flex-1 min-h-0 relative overflow-auto bg-black flex p-2">
+        <div ref={areaRef} className="flex-1 min-h-0 relative overflow-auto bg-black flex p-1 md:p-2">
           {erro ? (
             <p className="m-auto text-sm font-bold text-white px-4 text-center">{erro}</p>
           ) : !pronto ? (
@@ -781,10 +850,10 @@ export function EditorImagem({
           )}
           <canvas
             ref={canvasRef}
-            onPointerDown={aoPressionar}
-            onPointerMove={aoMover}
-            onPointerUp={aoSoltar}
-            onPointerCancel={aoSoltar}
+            onPointerDown={aoPressionarToque}
+            onPointerMove={aoMoverToque}
+            onPointerUp={aoSoltarToqueId}
+            onPointerCancel={aoSoltarToqueId}
             className="m-auto touch-none cursor-crosshair rounded shadow-2xl"
             style={{
               display: pronto ? 'block' : 'none',

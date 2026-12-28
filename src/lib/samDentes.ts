@@ -2,10 +2,10 @@
  * "Um dente" com o MobileSAM (Segment Anything leve), rodando no navegador com o onnxruntime-web:
  * você passa o mouse sobre o dente e o modelo devolve o contorno exato dele. Nenhuma imagem sai do aparelho.
  *
- * Arquivos (opcionais) em `public/models/`:
+ * Arquivos baixados do Hugging Face (Acly/MobileSAM, numa revisão fixa), fora do deploy para não ocupar armazenamento:
  *  - mobile_sam_image_encoder.onnx   (encoder, ~28 MB; roda uma vez por imagem)
  *  - sam_mask_decoder_single.onnx    (decoder, ~16 MB; roda a cada seleção)
- * Sem eles, o "Um dente" continua usando a seleção por cor.
+ * Se não der para baixar, o "Um dente" continua usando a seleção por cor.
  *
  * Entrada do encoder (verificada nos arquivos de Acly/MobileSAM): tensor float32 [altura, largura, 3] (HWC, sem lote)
  * com RGB em 0–255. O próprio modelo redimensiona (lado maior 1024), normaliza e completa com zeros; aqui a imagem já
@@ -13,8 +13,10 @@
  */
 import { carregarOrt } from './iaDentes';
 
-const URL_ENCODER = '/models/mobile_sam_image_encoder.onnx';
-const URL_DECODER = '/models/sam_mask_decoder_single.onnx';
+// Revisão fixa: o conteúdo desses endereços não muda. Se mudar de repositório, ajuste o connect-src em next.config.ts.
+const BASE_SAM = 'https://huggingface.co/Acly/MobileSAM/resolve/b5e8e2fd375ecde598adff6d65ea35252d869999/';
+const URL_ENCODER = `${BASE_SAM}mobile_sam_image_encoder.onnx`;
+const URL_DECODER = `${BASE_SAM}sam_mask_decoder_single.onnx`;
 const URL_CONFIG = '/models/sam.json';
 const LADO = 1024;
 
@@ -56,6 +58,25 @@ export async function samDisponivel(): Promise<boolean> {
   return disponivel;
 }
 
+/** Baixa o modelo uma vez e guarda no navegador (são ~43 MB; sem isso, cada visita baixaria de novo). */
+async function baixarModelo(url: string): Promise<Uint8Array> {
+  let cache: Cache | null = null;
+  try {
+    cache = await caches.open('sorrigo-modelos');
+    const guardado = await cache.match(url);
+    if (guardado) return new Uint8Array(await guardado.arrayBuffer());
+  } catch {
+    /* sem Cache Storage: baixa direto */
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Não foi possível baixar o modelo (${r.status})`);
+  const copia = r.clone();
+  const dados = new Uint8Array(await r.arrayBuffer());
+  // sem await: guardar (ou falhar por falta de espaço) não atrasa o uso
+  cache?.put(url, copia).catch(() => {});
+  return dados;
+}
+
 function carregarSessoes() {
   if (!sessoes) {
     sessoes = (async () => {
@@ -68,7 +89,8 @@ function carregarSessoes() {
         /* sem sam.json: usa o padrão */
       }
       const opcoes = { executionProviders: ['wasm'] };
-      const [enc, dec] = await Promise.all([ort.InferenceSession.create(URL_ENCODER, opcoes), ort.InferenceSession.create(URL_DECODER, opcoes)]);
+      const [modeloEnc, modeloDec] = await Promise.all([baixarModelo(URL_ENCODER), baixarModelo(URL_DECODER)]);
+      const [enc, dec] = await Promise.all([ort.InferenceSession.create(modeloEnc, opcoes), ort.InferenceSession.create(modeloDec, opcoes)]);
       return { enc, dec, cfg };
     })();
     sessoes.catch(() => {

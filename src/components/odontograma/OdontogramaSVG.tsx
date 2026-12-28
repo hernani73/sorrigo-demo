@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BoxSelect, XCircle } from 'lucide-react';
 import { useFormularioProcedimento, useMenusOdontograma, useSelecaoDentes } from '@/components/odontograma/useEstadoOdontograma';
 import { OdontogramaRegistro } from '@/types/database';
 import { useCatalogoProcedimentos } from '@/lib/useCatalogoProcedimentos';
 import { useProfissionais } from '@/lib/gestao';
 import { ehBocaToda } from '@/lib/prontuario';
+import { CondicoesBoca } from '@/components/odontograma/CondicoesBoca';
 
+import { PainelRaiz, type EscolhaRaiz, type PainelRaizAberto } from '@/components/odontograma/PainelRaiz';
 import { MenuAcoesProcedimento } from '@/components/prontuario/MenuAcoesProcedimento';
 import { FormularioProcedimento } from '@/components/odontograma/FormularioProcedimento';
 import { HistoricoDente } from '@/components/odontograma/HistoricoDente';
@@ -16,8 +19,9 @@ import { MenuContextoDente } from '@/components/odontograma/MenuContextoDente';
 import { familiaEndodontica, tipoDetalhe, variantePorCanais } from '@/lib/detalhesClinicos';
 import { POS_INF_DIR, POS_INF_ESQ, POS_SUP_DIR, POS_SUP_ESQ, calcularCronologiaPorIdade, vizinhosNaTela } from '@/lib/odontograma/dentes';
 import { ANALISE_VAZIA, MARCAS_LISTA, analisarRegistros, statusDosItens } from '@/lib/odontograma/analise';
+import { montarRegistroAlteracao, type AlteracaoDental } from '@/lib/odontograma/alteracoes';
 import { atualizarStatusRegistro, excluirRegistroOdonto, inserirRegistros, montarRegistrosAusencia, montarRegistrosProcedimento, salvarDenticaoOverrides } from '@/lib/odontograma/registros';
-import { COR_RAIZ_SELECIONADA, COR_STATUS } from '@/lib/odontograma/formas';
+import { COR_STATUS } from '@/lib/odontograma/formas';
 import { MARCAS, type Marca, type Palavras, type StatusClinico, casa, ehExtracao, ehImplante, exigeFaceEspecifica, mapearPontes, mapearProteses, materialDaCoroa, mesmaPonte, restauracaoIndireta, retentorDoProcedimento } from '@/lib/odontograma/regras';
 import { DefsOverlaysClinicos } from '@/components/odontograma/DefsOverlaysClinicos';
 import { avisar, confirmar } from '@/lib/avisos';
@@ -53,7 +57,7 @@ export function OdontogramaSVG({
   const selecao = useSelecaoDentes();
   const { dentesSelecionados, setDentesSelecionados, facesSelecionadas, setFacesSelecionadas } = selecao;
   const formulario = useFormularioProcedimento();
-  const { formBocaToda, setFormBocaToda, procedimento, setProcedimento, setBuscaProc, nomePersonalizado, status, profissionalId, valor, setValor, setSalvando } = formulario;
+  const { formBocaToda, setFormBocaToda, procedimento, setProcedimento, setBuscaProc, nomePersonalizado, status, profissionalId, valor, setValor, salvando, setSalvando } = formulario;
   const cronologia = calcularCronologiaPorIdade(dataNascimento);
   // Só os registros de dente/região são desenhados; os de boca toda não marcam nenhum.
   const registros = useMemo(() => todosRegistros.filter((r) => !ehBocaToda(r.procedimento)), [todosRegistros]);
@@ -117,7 +121,9 @@ export function OdontogramaSVG({
     if (denteFocado === null) {
       setDentesSelecionados([]);
       setFacesSelecionadas([]);
-    } else if (denteFocado !== undefined) {
+    } else if (denteFocado !== undefined && !dentesSelecionados.includes(denteFocado)) {
+      // Só reinicia a seleção quando o foco vem de fora (ex.: linha do histórico). Se o dente em foco já
+      // faz parte da seleção (clique ou retângulo no odontograma), a seleção múltipla é preservada.
       setDentesSelecionados([denteFocado]);
       setFacesSelecionadas(['Dente Inteiro']);
       if (familiaEndodontica(procedimento)) {
@@ -293,18 +299,21 @@ export function OdontogramaSVG({
   }
 
   function getCorFace(dente: number, face: string) {
-    if (
-      dentesSelecionados.includes(dente) &&
-      (facesSelecionadas.includes(face) || facesSelecionadas.includes('Dente Inteiro'))
-    ) {
-      return '#93c5fd';
-    }
+    const denteSelecionado = dentesSelecionados.includes(dente);
+
+    // Face clicada: fica vermelha (a realizar), mesmo que já esteja azul (realizada),
+    // porque é o que será lançado agora.
+    if (denteSelecionado && facesSelecionadas.includes(face)) return COR_STATUS.PLANEJADO;
 
     // Somente faces gravadas explicitamente são coloridas.
     // Procedimentos de "Dente Inteiro" (endodontia, coroa, extração...) já têm
     // seus próprios ícones no desenho anatômico e não pintam as faces.
+    // Selecionar o dente inteiro não apaga a marcação já gravada: o status vence.
     const st = analiseDe(dente).faces.get(face);
-    return st ? COR_STATUS[st] : '#ffffff';
+    if (st) return COR_STATUS[st];
+
+    // Dente inteiro selecionado não muda a cor das faces: a seleção aparece só na moldura branca.
+    return '#ffffff';
   }
 
   /**
@@ -387,10 +396,10 @@ export function OdontogramaSVG({
     };
   }
 
-  function getCorRaizAnatomica(dente: number) {
-    const geral = analiseDe(dente).geral;
-    if (geral === null) return dentesSelecionados.includes(dente) ? COR_RAIZ_SELECIONADA : '#f8fafc';
-    return COR_STATUS[geral];
+  // A raiz nunca muda de cor: procedimentos (a realizar, realizados, observados) pintam só as faces
+  // e os ícones, e selecionar o dente também não a tinge. '#f8fafc' = sem tinta.
+  function getCorRaizAnatomica() {
+    return '#f8fafc';
   }
 
   async function handleAdicionarProcedimento(e: React.FormEvent) {
@@ -450,6 +459,43 @@ export function OdontogramaSVG({
     onAtualizar();
   }
 
+  // Lança de uma vez os procedimentos da raiz escolhidos no painel, como "A realizar".
+  async function lancarDaRaiz(dente: number, escolha: EscolhaRaiz) {
+    const nomes: string[] = [];
+    if (escolha.canal) {
+      const base = escolha.retratamento
+        ? 'Retratamento Endodôntico Unirradicular'
+        : 'Tratamento Endodôntico Unirradicular (1 Canal)';
+      const todos = catalogoProcedimentos.flatMap((g) => g.itens);
+      nomes.push(variantePorCanais(base, Array.of(dente), todos) ?? base);
+    }
+    if (escolha.retentor === 'PINO') nomes.push('Pino de Fibra de Vidro + Preenchimento');
+    if (escolha.retentor === 'NUCLEO') nomes.push('Núcleo Metálico Fundido');
+    if (nomes.length === 0) return;
+
+    setSalvando(true);
+    const { error } = await inserirRegistros(
+      nomes.flatMap((nomeProcedimento) =>
+        montarRegistrosProcedimento({
+          pacienteId,
+          nomeProcedimento,
+          bocaToda: false,
+          dentes: Array.of(dente),
+          faces: Array.of('Dente Inteiro'),
+          status: 'PLANEJADO',
+          valor: '',
+          profissionalId,
+        })
+      )
+    );
+    setSalvando(false);
+
+    if (error) return avisar.erro('Erro ao lançar procedimentos da raiz: ' + error.message);
+    setPainelRaiz(null);
+    avisar.sucesso(`Dente ${dente}: ${nomes.length === 1 ? 'procedimento lançado' : 'procedimentos lançados'} como A realizar.`);
+    onAtualizar();
+  }
+
   async function marcarDentesComoAusentes(dentesAlvo: number[] = dentesSelecionados) {
     if (dentesAlvo.length === 0) return;
 
@@ -461,6 +507,18 @@ export function OdontogramaSVG({
     setDentesSelecionados([]);
     setFacesSelecionadas([]);
     onSelecionarDenteFocado?.(null);
+    onAtualizar();
+  }
+
+  async function registrarAlteracao(dente: number, alteracao: AlteracaoDental) {
+    if (analiseDe(dente).alteracoes.includes(alteracao)) {
+      return avisar.info(`O dente ${dente} já tem ${alteracao.nome.toLowerCase()} registrada.`);
+    }
+    setSalvando(true);
+    const { error } = await inserirRegistros([montarRegistroAlteracao(pacienteId, dente, alteracao)]);
+    setSalvando(false);
+    if (error) return avisar.erro('Não foi possível registrar a alteração: ' + error.message);
+    avisar.sucesso(`${alteracao.nome} registrada no dente ${dente}.`);
     onAtualizar();
   }
 
@@ -563,7 +621,7 @@ export function OdontogramaSVG({
       marcadoAusente: isMarcadoAusente(numero),
       extraidoRealizado: extracoesDoDente(numero).some((r) => r.status === 'REALIZADO'),
       visual: analisarProcedimentosVisuais(numero),
-      corRaiz: getCorRaizAnatomica(numero),
+      corRaiz: getCorRaizAnatomica(),
       corX: corDoXExtracao(numero),
       cores: {
         Oclusal: getCorFace(numero, 'Oclusal'),
@@ -577,19 +635,74 @@ export function OdontogramaSVG({
       ligaBaseEsq: mesmaPonte(protese, vizinhoEsq ? proteses.get(vizinhoEsq) : undefined),
       ligaBaseDir: mesmaPonte(protese, vizinhoDir ? proteses.get(vizinhoDir) : undefined),
       outros: outrosProcedimentos(numero),
+      alteracoes: analiseDe(numero).alteracoes,
       numeroProprioNaLinha,
       rotulo,
     };
   }
 
   // As ações vão para o <Dente> com identidade estável (chamam sempre a versão mais recente).
-  const acoesRef = useRef<AcoesDente>({ selecionar: () => {}, alternarFace: () => {}, restaurarAusente: () => {}, abrirMenu: () => {} });
+  // Seleção múltipla: arrastar um retângulo sobre a arcada seleciona todos os dentes que ele toca.
+  const [selecaoMultipla, setSelecaoMultipla] = useState(false);
+  const [retanguloSelecao, setRetanguloSelecao] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const arrastouRef = useRef(false);
+
+  // Limpa a seleção (dentes e faces) e solta o dente em foco.
+  function desfazerSelecao() {
+    setDentesSelecionados([]);
+    setFacesSelecionadas([]);
+    onSelecionarDenteFocado?.(null);
+  }
+
+  function iniciarArrasto(e: React.PointerEvent<HTMLDivElement>) {
+    if (!selecaoMultipla || e.button !== 0) return;
+    const inicio = { x: e.clientX, y: e.clientY };
+    const somar = e.shiftKey || e.ctrlKey || e.metaKey;
+    const baseAtual = dentesSelecionados;
+    arrastouRef.current = false;
+
+    const mover = (ev: PointerEvent) => {
+      if (!arrastouRef.current && Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y) < 5) return;
+      arrastouRef.current = true;
+      setRetanguloSelecao({ x1: inicio.x, y1: inicio.y, x2: ev.clientX, y2: ev.clientY });
+    };
+    const soltar = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+      window.removeEventListener('pointercancel', soltar);
+      setRetanguloSelecao(null);
+      if (!arrastouRef.current) return;
+      const esq = Math.min(inicio.x, ev.clientX);
+      const dir = Math.max(inicio.x, ev.clientX);
+      const topo = Math.min(inicio.y, ev.clientY);
+      const base = Math.max(inicio.y, ev.clientY);
+      const tocados = Array.from(document.querySelectorAll<HTMLElement>('[data-dente]'))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.right >= esq && r.left <= dir && r.bottom >= topo && r.top <= base;
+        })
+        .map((el) => Number(el.dataset.dente));
+      if (tocados.length === 0) return;
+      const lista = somar ? Array.from(new Set(baseAtual.concat(tocados))) : tocados;
+      setDentesSelecionados(lista);
+      setFacesSelecionadas(Array.of('Dente Inteiro'));
+      sincronizarProcedimentoPorDenteEFaces(lista, Array.of('Dente Inteiro'));
+      onSelecionarDenteFocado?.(lista[lista.length - 1]);
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+    window.addEventListener('pointercancel', soltar);
+  }
+
+  const [painelRaiz, setPainelRaiz] = useState<PainelRaizAberto | null>(null);
+  const acoesRef = useRef<AcoesDente>({ selecionar: () => {}, alternarFace: () => {}, restaurarAusente: () => {}, abrirMenu: () => {}, abrirRaiz: () => {} });
   useEffect(() => {
     acoesRef.current = {
       selecionar: toggleDenteInteiro,
       alternarFace: toggleFace,
       restaurarAusente: restaurarDenteAusente,
       abrirMenu: (p) => setMenuDente(p),
+      abrirRaiz: (dente, x, y) => setPainelRaiz({ dente, x, y }),
     };
   });
   const [acoesDente] = useState<AcoesDente>(() => ({
@@ -597,6 +710,7 @@ export function OdontogramaSVG({
     alternarFace: (n, f) => acoesRef.current.alternarFace(n, f),
     restaurarAusente: (n) => acoesRef.current.restaurarAusente(n),
     abrirMenu: (p) => acoesRef.current.abrirMenu(p),
+    abrirRaiz: (n, x, y) => acoesRef.current.abrirRaiz(n, x, y),
   }));
 
   // Desfaz as trocas de dentição feitas à mão: cada posição volta a seguir a idade e os registros.
@@ -614,8 +728,8 @@ export function OdontogramaSVG({
   ) {
     const d = dadosDoDente(numero, isInferior, permNumero, decNumero);
     return (
+      <div key={numero} data-dente={numero} className="min-w-0">
       <Dente
-        key={numero}
         numero={numero}
         isInferior={isInferior}
         permNumero={permNumero}
@@ -624,6 +738,7 @@ export function OdontogramaSVG({
         chave={JSON.stringify(d)}
         acoes={acoesDente}
       />
+      </div>
     );
   }
 
@@ -633,16 +748,65 @@ export function OdontogramaSVG({
   );
 
   return (
-    <div className="flex flex-col lg:h-full gap-2 baixa:gap-1 w-full lg:overflow-hidden">
+    <div className="flex flex-col lg:h-full gap-2 baixa:gap-1 w-full lg:overflow-y-auto">
+      <CondicoesBoca pacienteId={pacienteId} registros={todosRegistros} onAtualizar={onAtualizar} />
+
       {/* ARCADA DENTÁRIA ÚNICA (dentição decidida por posição, ver numeroAtivoNaPosicao) */}
       <div className="w-full shrink-0">
+        <div className="mx-auto mb-1 flex w-full max-w-[889px] baixa:max-w-[649px] items-center justify-end gap-2">
+          {selecaoMultipla && (
+            <span className="text-xs text-slate-500">
+              Arraste sobre os dentes para selecionar (Shift soma à seleção)
+            </span>
+          )}
+          {dentesSelecionados.length > 0 && (
+            <button
+              type="button"
+              onClick={desfazerSelecao}
+              title="Limpar os dentes e faces selecionados"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+            >
+              <XCircle size={14} />
+              Desfazer seleção
+              <span className="rounded-full bg-violet-100 px-1.5 text-[11px] font-bold text-violet-700">
+                {dentesSelecionados.length}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSelecaoMultipla((v) => !v)}
+            aria-pressed={selecaoMultipla}
+            title="Selecionar vários dentes arrastando um retângulo"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+              selecaoMultipla
+                ? 'border-marca-600 bg-marca-600 text-white'
+                : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <BoxSelect size={14} />
+            Seleção múltipla
+          </button>
+        </div>
         <DefsOverlaysClinicos />
         {/* Moldura fixa em volta da arcada, sem sobra dos lados, com fundo azul-acinzentado suave:
             contrasta com o marfim dos dentes, com as faces brancas e com as cores de status.
             Largura máxima = 16 colunas de 52 px (37 px em janela baixa) + espaços entre as colunas
             (14 x 2 px) e na linha média (2 x 6 px + 1 px). Com a coluna limitada, o dente cresce junto com ela e os vizinhos
             continuam próximos (ver LARGURA_UTIL no Dente.tsx). */}
-        <div className="w-full max-w-[889px] baixa:max-w-[649px] mx-auto rounded-lg border border-slate-200 bg-slate-100 px-2 py-1 baixa:py-0.5 flex flex-col space-y-0">
+        <div
+          onPointerDown={iniciarArrasto}
+          onClickCapture={(e) => {
+            if (arrastouRef.current) {
+              e.stopPropagation();
+              e.preventDefault();
+              arrastouRef.current = false;
+            }
+          }}
+          className={`w-full max-w-[889px] baixa:max-w-[649px] mx-auto rounded-lg border border-slate-200 bg-slate-100 px-2 py-1 baixa:py-0.5 flex flex-col space-y-0 ${
+            selecaoMultipla ? 'cursor-crosshair select-none touch-none' : ''
+          }`}
+        >
           <div className="w-full grid grid-cols-[1fr_auto_1fr] items-start gap-1.5">
             <div className="grid grid-cols-8 gap-0.5 w-full">
               {POS_SUP_DIR.map(({ permNumero, decNumero }) =>
@@ -675,7 +839,7 @@ export function OdontogramaSVG({
 
       {/* ÁREA INFERIOR (como no EasyDental): formulário compacto e, embaixo, o histórico do
           dente ocupando o espaço que sobra, com rolagem só dentro dele. */}
-      <div className="flex-1 min-h-0 flex flex-col gap-1 lg:overflow-y-auto pr-0.5">
+      <div className="flex-1 min-h-0 lg:min-h-[240px] flex flex-col gap-1 lg:overflow-y-auto pr-0.5">
         <FormularioProcedimento
           form={formulario}
           selecao={selecao}
@@ -720,11 +884,27 @@ export function OdontogramaSVG({
         }}
       />
 
+      {retanguloSelecao && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-50 border border-sky-500 bg-sky-500/15"
+          style={{
+            left: Math.min(retanguloSelecao.x1, retanguloSelecao.x2),
+            top: Math.min(retanguloSelecao.y1, retanguloSelecao.y2),
+            width: Math.abs(retanguloSelecao.x2 - retanguloSelecao.x1),
+            height: Math.abs(retanguloSelecao.y2 - retanguloSelecao.y1),
+          }}
+        />
+      )}
+
+      <PainelRaiz painel={painelRaiz} salvando={salvando} onFechar={() => setPainelRaiz(null)} onLancar={lancarDaRaiz} />
+
       <MenuContextoDente
         menu={menuDente}
         onFechar={fecharMenuDente}
         onMarcarAusente={(numero) => marcarDentesComoAusentes([numero])}
         onRestaurar={restaurarDenteAusente}
+        onAlteracao={registrarAlteracao}
         onTrocarDenticao={trocarDenticaoPosicao}
         temTrocasDeDenticao={Object.keys(denticaoOverrides).length > 0}
         onRestaurarDenticaoPadrao={restaurarDenticaoPadrao}

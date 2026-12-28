@@ -39,6 +39,9 @@ export default function ErroTela({ error, retry }: { error: unknown; retry: () =
             Ir para a agenda
           </Link>
         </div>
+        <a href="/status" target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-xs text-marca-700 hover:underline">
+          Ver se há uma falha no sistema
+        </a>
       </div>
     </div>
   );

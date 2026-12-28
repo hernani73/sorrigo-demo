@@ -30,7 +30,7 @@ const BOTAO = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 p
 function resumo(item: Agendamento) {
   const inicio = item.hora_inicio.slice(0, 5);
   return {
-    compromisso: item.procedimento.startsWith('COMPROMISSO'),
+    compromisso: (item.procedimento ?? '').startsWith('COMPROMISSO'),
     desmarcado: item.status === 'DESMARCADO',
     horario: `${inicio}–${minutosParaHora(horaParaMinutos(inicio) + (item.duracao_minutos || 30))}`,
     servico: item.procedimento.replace('COMPROMISSO • ', ''),

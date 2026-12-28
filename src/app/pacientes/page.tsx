@@ -42,15 +42,18 @@ interface PaginaPacientes {
   total: number;
 }
 
-async function buscarPacientes(mostrarArquivados: boolean, pagina: number): Promise<PaginaPacientes> {
+async function buscarPacientes(mostrarArquivados: boolean, pagina: number, cadastradosDesde?: string): Promise<PaginaPacientes> {
   const consulta = supabase
     .from('pacientes')
     .select('id,nome,cpf,telefone,profissao,alergias,foto_url,arquivado_em', { count: 'exact' })
     .order('nome', { ascending: true })
     .order('id', { ascending: true });
-  const filtrada = mostrarArquivados
+  const porEscopo = mostrarArquivados
     ? consulta.not('arquivado_em', 'is', null)
     : consulta.is('arquivado_em', null);
+  // Mesmo critério do card "Pacientes novos" do painel (cadastrados desde o 1º dia do mês).
+  // Importados do Easy Dental ficam de fora: a data de criação deles é a da importação, não a do cadastro real.
+  const filtrada = cadastradosDesde ? porEscopo.is('id_easydental', null).gte('criado_em', `${cadastradosDesde}T00:00:00-03:00`) : porEscopo;
   const { data, error, count } = await filtrada
     .range(pagina * PACIENTES_POR_PAGINA, (pagina + 1) * PACIENTES_POR_PAGINA - 1);
   if (error) throw new Error(error.message);
@@ -135,7 +138,9 @@ function ConteudoPacientes() {
   const [paginaAtual, setPaginaAtual] = useState(0);
   const [pacientesPorEscopo, setPacientesPorEscopo] = useState<Record<string, Paciente[]>>({});
   const [totaisPorEscopo, setTotaisPorEscopo] = useState<Record<string, number>>({});
-  const escopo = mostrarArquivados ? 'arquivados' : 'ativos';
+  const novosDesdeBruto = searchParams.get('novos');
+  const novosDesde = novosDesdeBruto && /^\d{4}-\d{2}-\d{2}$/.test(novosDesdeBruto) ? novosDesdeBruto : undefined;
+  const escopo = `${mostrarArquivados ? 'arquivados' : 'ativos'}${novosDesde ? `:novos-${novosDesde}` : ''}`;
 
   // Atualiza a busca / abre o cadastro quando a URL muda (ex.: busca do topo, atalho "Novo Paciente").
   const [paramsAnteriores, setParamsAnteriores] = useState(searchParams);
@@ -153,7 +158,7 @@ function ConteudoPacientes() {
   // é instantâneo, e ela se atualiza em segundo plano.
   const consulta = useConsulta(
     `pacientes:lista:${escopo}:${paginaAtual}`,
-    () => buscarPacientes(mostrarArquivados, paginaAtual),
+    () => buscarPacientes(mostrarArquivados, paginaAtual, novosDesde),
     { frescoMs: 0 }
   );
   const paginasAnteriores = pacientesPorEscopo[escopo] ?? SEM_PACIENTES;
@@ -316,6 +321,12 @@ function ConteudoPacientes() {
         <p id="ajuda-busca-pacientes" className="text-xs text-slate-500">
           A busca inclui os registros carregados. Carregue mais pacientes para ampliar os resultados.
         </p>
+        {novosDesde && (
+          <p className="text-xs font-semibold text-marca-700">
+            Mostrando só os cadastrados neste mês.{' '}
+            <Link href="/pacientes" className="font-normal underline">Ver todos</Link>
+          </p>
+        )}
         <Link href="/pacientes/historico" className="text-xs text-marca-600 hover:underline mr-3">
           Histórico de todos os pacientes
         </Link>

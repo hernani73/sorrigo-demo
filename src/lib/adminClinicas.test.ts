@@ -71,3 +71,59 @@ describe('totais', () => {
     expect(r).toEqual({ total: 4, porStatus: { ativa: 2, trial: 2 }, pagantes: 1, receitaMensal: 89, testesVencendo: 1 });
   });
 });
+
+describe('ia: validarAcao e resumirUsoIA', () => {
+  it('aceita ligar/desligar e limite; limite null volta ao padrão', async () => {
+    const { validarAcao } = await import('./adminClinicas');
+    expect(validarAcao({ acao: 'ia', ativa: false })).toEqual({ ok: { acao: 'ia', ativa: false } });
+    expect(validarAcao({ acao: 'ia', limite: 50 })).toEqual({ ok: { acao: 'ia', limite: 50 } });
+    expect(validarAcao({ acao: 'ia', limite: null })).toEqual({ ok: { acao: 'ia', limite: null } });
+  });
+  it('recusa corpo vazio, limite negativo e ativa não booleana', async () => {
+    const { validarAcao } = await import('./adminClinicas');
+    expect('erro' in validarAcao({ acao: 'ia' })).toBe(true);
+    expect('erro' in validarAcao({ acao: 'ia', limite: -1 })).toBe(true);
+    expect('erro' in validarAcao({ acao: 'ia', ativa: 'sim' })).toBe(true);
+  });
+  it('resume 24h, 30 dias, tokens e função', async () => {
+    const { resumirUsoIA } = await import('./adminClinicas');
+    const agora = new Date('2026-12-15T12:00:00Z');
+    const r = resumirUsoIA(
+      [
+        { funcao: 'clinico_alertas', status: 'ok', tokens_entrada: 10, tokens_saida: 5, criado_em: '2026-12-15T10:00:00Z' },
+        { funcao: 'clinico_alertas', status: 'requisicao', tokens_entrada: 0, tokens_saida: 0, criado_em: '2026-12-15T09:00:00Z' },
+        { funcao: 'recepcao_mensagem', status: 'ok', tokens_entrada: 20, tokens_saida: 1, criado_em: '2026-12-01T09:00:00Z' },
+      ],
+      agora
+    );
+    expect(r.ultimas24h).toEqual({ ok: 1, erros: 1 });
+    expect(r.ultimos30dias).toEqual({ ok: 2, erros: 1, tokensEntrada: 30, tokensSaida: 6 });
+    expect(r.porFuncao).toEqual({ clinico_alertas: 1, recepcao_mensagem: 1 });
+  });
+});
+
+describe('dados: validarAcao', () => {
+  it('aceita endereço parcial e normaliza UF', async () => {
+    const { validarAcao } = await import('./adminClinicas');
+    expect(validarAcao({ acao: 'dados', dados: { cidade: ' Santos ', uf: 'sp', cep: '11010-000' } })).toEqual({
+      ok: { acao: 'dados', dados: { cidade: 'Santos', uf: 'SP', cep: '11010-000' } },
+    });
+  });
+  it('recusa UF, CEP e corpo inválidos', async () => {
+    const { validarAcao } = await import('./adminClinicas');
+    expect('erro' in validarAcao({ acao: 'dados', dados: { uf: 'SPP' } })).toBe(true);
+    expect('erro' in validarAcao({ acao: 'dados', dados: { cep: '123' } })).toBe(true);
+    expect('erro' in validarAcao({ acao: 'dados', dados: {} })).toBe(true);
+    expect('erro' in validarAcao({ acao: 'dados', dados: { cidade: 5 } })).toBe(true);
+  });
+});
+
+describe('validarMotivoSuporte', () => {
+  it('exige motivo escrito', async () => {
+    const { validarMotivoSuporte } = await import('./adminClinicas');
+    expect('erro' in validarMotivoSuporte('')).toBe(true);
+    expect('erro' in validarMotivoSuporte('curto')).toBe(true);
+    expect('erro' in validarMotivoSuporte(5)).toBe(true);
+    expect(validarMotivoSuporte('  chamado 123: agenda vazia  ')).toEqual({ ok: 'chamado 123: agenda vazia' });
+  });
+});

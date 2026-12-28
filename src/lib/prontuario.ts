@@ -1,11 +1,26 @@
 import type { OdontogramaRegistro } from '@/types/database';
 
 /**
- * Procedimentos feitos na boca inteira (Profilaxia e Aplicação Tópica de Flúor): não pertencem a um
- * dente e não são desenhados no odontograma. Vale também para registros antigos.
+ * Procedimentos feitos na boca inteira (Profilaxia, Aplicação Tópica de Flúor, Clareamento de
+ * Consultório e Caseiro, condições da boca toda e receitas "Receitado: ..." importadas do Easy
+ * Dental): não pertencem a um dente e não são desenhados no odontograma. Vale também para registros
+ * antigos. O Clareamento Interno de Dente Desvitalizado continua sendo de um dente.
  */
 export function ehBocaToda(procedimento: string): boolean {
-  return /profilaxia|aplicação tópica de flúor/i.test(procedimento);
+  const texto = procedimento.trim();
+  return (
+    /profilaxia|aplicação tópica de flúor|clareamento (dental )?(de consultório|caseiro)|condição da boca toda|^receitado:/i.test(texto) ||
+    ehAnotacaoDeAgenda(texto)
+  );
+}
+
+/**
+ * Anotações de agenda que o Easy Dental exporta junto com os procedimentos ("Paciente desmarcou",
+ * "Faltou", "Remarcou"): não são tratamento nem pertencem a um dente. Sem região, a importação
+ * as guarda no dente 11, onde marcariam o desenho.
+ */
+function ehAnotacaoDeAgenda(texto: string): boolean {
+  return /\b(desmarcou|desmarcad[oa]|remarcou|remarcad[oa]|faltou|n[aã]o compareceu)\b/i.test(texto);
 }
 
 /**

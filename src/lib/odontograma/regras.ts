@@ -39,7 +39,7 @@ export function ehPonte(nomeProcedimento: string) {
  * "[Região 16-14]" (importados) ou "(Grupo: Dentes 14, 15, 16)" (lançados no odontograma).
  * Retorna os dentes contínuos entre o primeiro e o último, na ordem da arcada.
  */
-export function dentesDaRegiao(texto: string, denteDoRegistro: number): number[] {
+export function dentesDaRegiao(texto: string, denteDoRegistro: number | null): number[] {
   if (/\[Arcada\s+Superior\]/i.test(texto)) return ARCADAS_EM_ORDEM[0];
   if (/\[Arcada\s+Inferior\]/i.test(texto)) return ARCADAS_EM_ORDEM[1];
   const sextantes = texto.match(/\[Região\s+(s\d(?:\s*,\s*s\d)*)\]/i);
@@ -54,10 +54,11 @@ export function dentesDaRegiao(texto: string, denteDoRegistro: number): number[]
   const grupo = texto.match(/\(Grupo:\s*Dentes\s+([\d,\s]+)\)/i);
   if (regiao) extremos = [Number(regiao[1]), Number(regiao[2])];
   else if (grupo) extremos = grupo[1].split(',').map((n) => Number(n.trim())).filter(Boolean);
-  if (extremos.length < 2) return [denteDoRegistro];
+  const unico = denteDoRegistro == null ? [] : [denteDoRegistro];
+  if (extremos.length < 2) return unico;
 
   const arcada = ARCADAS_EM_ORDEM.find((a) => extremos.every((d) => a.includes(d)));
-  if (!arcada) return [denteDoRegistro];
+  if (!arcada) return unico;
   const posicoes = extremos.map((d) => arcada.indexOf(d));
   return arcada.slice(Math.min(...posicoes), Math.max(...posicoes) + 1);
 }
@@ -138,7 +139,7 @@ export function mapearProteses(registros: OdontogramaRegistro[]): Map<number, Pr
     // os dentes naturais do meio não fazem parte dela, ao contrário de uma ponte.
     let dentes = (!total && dentesDoGrupo(r.procedimento)) || dentesDaRegiao(r.procedimento, r.numero_dente);
     // Prótese total sem região: a arcada inteira do dente em que foi lançada.
-    if (total && dentes.length < 2) dentes = arcadaDoDente(r.numero_dente);
+    if (total && dentes.length < 2 && r.numero_dente != null) dentes = arcadaDoDente(r.numero_dente);
     if (!total) dentes = dentes.filter((d) => !comImplante.has(d));
 
     const chave = `${r.id}`;

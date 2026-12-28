@@ -5,7 +5,8 @@ export type StatusOdontograma = 'PLANEJADO' | 'REALIZADO' | 'OBSERVADO';
 export interface OdontogramaRegistro {
   id: string;
   paciente_id: string;
-  numero_dente: number;
+  /** Vazio nos procedimentos de boca toda (profilaxia, flúor, clareamento...). */
+  numero_dente: number | null;
   face: string;
   procedimento: string;
   status: StatusOdontograma;

@@ -81,6 +81,36 @@ export function FinanceiroPaciente({
     setCarregando(false);
   }
 
+  // Total dos orçamentos aprovados do paciente (é o valor combinado a pagar).
+  const [totalAprovado, setTotalAprovado] = useState(0);
+  // Data (yyyy-mm-dd) em que o orçamento aberto mais antigo foi aprovado: só pagamentos desde então contam.
+  const [aprovadoDesde, setAprovadoDesde] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pacienteId) return;
+    let ativo = true;
+    supabase
+      .from('orcamentos')
+      .select('total, aprovado_em, quitado_em')
+      .eq('paciente_id', pacienteId)
+      .eq('status', 'APROVADO')
+      .then(({ data, error }) => {
+        if (!ativo || error || !data) return;
+        // Orçamento já pago por inteiro (marcado como pago) não entra no saldo a receber.
+        const abertos = data.filter((o: { quitado_em: string | null }) => !o.quitado_em);
+        setTotalAprovado(abertos.reduce((s, o: { total: number | null }) => s + Number(o.total || 0), 0));
+        const datas = abertos
+          .map((o: { aprovado_em: string | null }) =>
+            o.aprovado_em ? new Date(o.aprovado_em).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : null
+          )
+          .filter((d): d is string => !!d)
+          .sort();
+        setAprovadoDesde(datas[0] ?? null);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [pacienteId]);
+
   useEffect(() => {
     if (!pacienteId) return;
     let ativo = true;
@@ -94,18 +124,37 @@ export function FinanceiroPaciente({
     };
   }, [pacienteId]);
   const totalAvaliado = useMemo(() => {
+    // Com orçamento aprovado, o total é o valor aprovado; sem ele, a soma dos itens do odontograma.
+    if (totalAprovado > 0) return totalAprovado;
     return registrosOdontograma
       .filter((r) => r.status === 'PLANEJADO' || r.status === 'REALIZADO')
       .reduce((acc, item) => acc + Number(item.valor || 0), 0);
-  }, [registrosOdontograma]);
+  }, [registrosOdontograma, totalAprovado]);
 
+  // Com orçamento aberto, só contam os pagamentos feitos desde a aprovação dele.
+  const pagamentosContados = useMemo(
+    () => (totalAprovado > 0 && aprovadoDesde ? pagamentos.filter((p) => p.data_pagamento >= aprovadoDesde) : pagamentos),
+    [pagamentos, totalAprovado, aprovadoDesde]
+  );
   const totalPago = useMemo(() => {
-    return pagamentos.reduce((acc, item) => acc + Number(item.valor || 0), 0);
-  }, [pagamentos]);
+    return pagamentosContados.reduce((acc, item) => acc + Number(item.valor || 0), 0);
+  }, [pagamentosContados]);
 
   const saldoRestante = useMemo(() => {
     return Math.max(0, totalAvaliado - totalPago);
   }, [totalAvaliado, totalPago]);
+
+  // Quanto faltava pagar logo depois de cada pagamento (a lista vem do mais novo para o mais antigo).
+  const saldoApos = useMemo(() => {
+    const mapa = new Map<string, number>();
+    let acumulado = 0;
+    for (let i = pagamentos.length - 1; i >= 0; i--) {
+      if (!pagamentosContados.includes(pagamentos[i])) continue;
+      acumulado += Number(pagamentos[i].valor || 0);
+      mapa.set(pagamentos[i].id, Math.max(0, totalAvaliado - acumulado));
+    }
+    return mapa;
+  }, [pagamentos, pagamentosContados, totalAvaliado]);
 
   async function handleRegistrarPagamento(e: React.FormEvent) {
     e.preventDefault();
@@ -156,7 +205,7 @@ export function FinanceiroPaciente({
               {moeda(totalAvaliado)}
             </div>
             <span className="text-[13px] text-slate-500">
-              Soma dos itens A Realizar e Realizados
+              {totalAprovado > 0 ? 'Soma dos orçamentos aprovados' : 'Soma dos itens A Realizar e Realizados'}
             </span>
           </div>
           <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
@@ -334,6 +383,22 @@ export function FinanceiroPaciente({
               Histórico de Pagamentos Recebidos ({pagamentos.length})
             </span>
           </div>
+          <div className="grid grid-cols-3 divide-x divide-slate-200 border-b bg-white text-center">
+            <div className="px-3 py-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total do orçamento</div>
+              <div className="text-base font-extrabold text-slate-800">{moeda(totalAvaliado)}</div>
+            </div>
+            <div className="px-3 py-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Já pago</div>
+              <div className="text-base font-extrabold text-emerald-700">{moeda(totalPago)}</div>
+            </div>
+            <div className="px-3 py-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600">Falta pagar</div>
+              <div className={`text-base font-extrabold ${saldoRestante > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                {saldoRestante === 0 && totalAvaliado > 0 ? 'Quitado ✓' : moeda(saldoRestante)}
+              </div>
+            </div>
+          </div>
 
           {carregando ? (
             <Carregando texto="Carregando histórico financeiro..." className="p-8 text-center text-sm text-slate-400" />
@@ -362,6 +427,11 @@ export function FinanceiroPaciente({
                     </div>
                     {pag.observacao && (
                       <div className="text-xs text-slate-600">{pag.observacao}</div>
+                    )}
+                    {saldoApos.has(pag.id) && (
+                      <div className="text-xs text-slate-500">
+                        Falta após este pagamento: <strong>{moeda(saldoApos.get(pag.id) ?? 0)}</strong>
+                      </div>
                     )}
                   </div>
 

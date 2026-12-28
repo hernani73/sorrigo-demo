@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { ContatoPrivacidade, PaginaLegal } from '@/components/legal/PaginaLegal';
+import { CPF_RESPONSAVEL, ENDERECO_SORRIGO, RESPONSAVEL_SORRIGO } from '@/lib/legal';
 
 export const metadata: Metadata = { title: 'Termos de Uso — SorriGo' };
 
@@ -10,6 +11,10 @@ export default function TermosPage() {
         <p>
           Estes termos regem o uso do SorriGo por clínicas e profissionais de odontologia. Ao cadastrar a clínica você
           declara que leu e aceita estes termos e a <a href="/privacidade">Política de Privacidade</a>.
+        </p>
+        <p className="mt-2">
+          <strong>Quem oferece o serviço:</strong> SorriGo é o nome do serviço oferecido por {RESPONSAVEL_SORRIGO},
+          pessoa física, CPF {CPF_RESPONSAVEL}, {ENDERECO_SORRIGO}. Contato: <ContatoPrivacidade />.
         </p>
       </section>
 
@@ -26,6 +31,10 @@ export default function TermosPage() {
         <h2>2. Cadastro e conta</h2>
         <ul>
           <li>Quem cadastra a clínica declara ter poderes para isso e informa dados verdadeiros.</li>
+          <li>
+            Por padrão, o acesso exige senha e um código de aplicativo autenticador no celular (segundo fator). Cada
+            pessoa usa o próprio login e não deve compartilhar senha nem código.
+          </li>
           <li>A clínica responde por seus usuários, pela guarda das senhas e por tudo que for feito com a sua conta.</li>
           <li>O administrador da clínica define quem tem acesso; o acesso deve ser retirado de quem sair da equipe.</li>
         </ul>
@@ -47,8 +56,15 @@ export default function TermosPage() {
           </li>
           <li>atender os pedidos dos pacientes (art. 18) e indicar um canal de contato/encarregado aos pacientes;</li>
           <li>
-            comunicar à ANPD e aos titulares eventuais incidentes de segurança, no prazo de 3 dias úteis do
-            conhecimento (Resolução CD/ANPD nº 15/2024);
+            comunicar à ANPD e aos titulares os incidentes de segurança que possam causar risco ou dano relevante, no
+            prazo de 3 dias úteis do conhecimento (Resolução CD/ANPD nº 15/2024), contado em dobro para agentes de
+            pequeno porte nos casos previstos na Resolução CD/ANPD nº 2/2022;
+          </li>
+          <li>
+            ao conectar ferramentas externas pela API ou pelo servidor MCP (por exemplo OpenBot, Gemini, n8n ou Make),
+            escolher e contratar essas ferramentas, guardar as chaves de acesso em sigilo, revogá-las quando deixarem de
+            ser usadas e informar os pacientes sobre esse uso. Essas ferramentas são contratadas pela clínica e não são
+            suboperadores do SorriGo;
           </li>
           <li>
             guardar o prontuário pelo prazo legal (mínimo de 20 anos — Lei nº 13.787/2018) e não excluir dados que
@@ -75,8 +91,9 @@ export default function TermosPage() {
         <h2>4. Acesso de suporte</h2>
         <p>
           O responsável técnico pelo SorriGo pode acessar dados da clínica somente para suporte, correção de falhas,
-          backup e segurança, de forma restrita, e essas ações ficam registradas. Os dados não são usados para outra
-          finalidade.
+          backup e segurança, de forma restrita. As ações feitas pelo painel de suporte do SorriGo ficam registradas; o
+          acesso administrativo direto ao banco de dados e à hospedagem, usado para manutenção, não gera registro dentro
+          do sistema. Os dados não são usados para outra finalidade.
         </p>
       </section>
 

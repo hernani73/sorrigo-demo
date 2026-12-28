@@ -6,7 +6,7 @@ import { useClinicaAtual } from '@/lib/useClinicaAtual';
 import { Paciente } from '@/types/database';
 import { formatarCPF } from '@/lib/cpf';
 import { PrescricaoMemed } from '@/components/documentos/PrescricaoMemed';
-import { AssinaturaIcp } from '@/components/AssinaturaIcp';
+import { AssinarDocumento } from '@/components/AssinarDocumento';
 import { AssinaturaPad } from '@/components/AssinaturaPad';
 import { CATEGORIAS_PRESCRICAO, MODELOS_PRESCRICAO } from '@/lib/modelos-prescricao';
 import { Printer, FileCheck2, Pill, Sparkles } from 'lucide-react';
@@ -254,7 +254,7 @@ export function GeradorDocumentos({ paciente }: GeradorDocumentosProps) {
           </div>
         )}
 
-        <AssinaturaIcp
+        <AssinarDocumento
           titulo={tipoDoc === 'RECEITA' ? 'Receituário' : 'Atestado'}
           cabecalho={`${nomeClinica} - ${nomeDentista} - ${cro}`}
           texto={textoParaAssinar}

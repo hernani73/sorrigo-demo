@@ -52,9 +52,10 @@ para ONNX (`torch.onnx.export`) seguindo o contrato acima.
 ## "Um dente" com o MobileSAM (Segment Anything leve)
 
 Modelo genérico: não precisa de dados de dentes. Você passa o mouse sobre o dente e ele devolve o contorno exato.
-Roda no navegador (onnxruntime-web). Se os arquivos abaixo não existirem, o "Um dente" usa a seleção por cor.
+Roda no navegador (onnxruntime-web). Se os arquivos abaixo não puderem ser baixados, o "Um dente" usa a seleção por cor.
 
-Arquivos em `public/models/` (versões ONNX do MobileSAM, por exemplo as publicadas por Acly e Heliosoph no Hugging Face):
+Os arquivos **não ficam no repositório nem no deploy** (ocupavam 43 MB em cada publicação). O navegador baixa da
+revisão fixa `b5e8e2f` de `Acly/MobileSAM` no Hugging Face e guarda em cache (endereços em `src/lib/samDentes.ts`):
 
 | Arquivo | Tamanho aprox. | Função |
 |---|---|---|

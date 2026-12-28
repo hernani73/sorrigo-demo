@@ -5,7 +5,7 @@ import type { OdontogramaRegistro } from '@/types/database';
 import { COR_STATUS } from '@/lib/odontograma/formas';
 import { agruparBocaToda, ehBocaToda, extrairDadosProcedimento, formatarMoeda, rotuloRegiaoRegistro } from '@/lib/prontuario';
 import { resumoEndodontia, resumoImplante, tipoDetalhe } from '@/lib/detalhesClinicos';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { IconeProcedimento } from '@/components/prontuario/IconeProcedimento';
 import { useCatalogoProcedimentos } from '@/lib/useCatalogoProcedimentos';
 import { especialidadeDoProcedimento, tipoDaEspecialidade, tipoIconeProcedimento } from '@/lib/iconesProcedimento';
@@ -15,6 +15,68 @@ import {
   type MenuProcedimentoAberto,
   type StatusProcedimento,
 } from '@/components/prontuario/MenuAcoesProcedimento';
+
+type ColunaAjustavel = 'regiao' | 'pac' | 'acoes';
+const LARGURAS_PADRAO: Record<ColunaAjustavel, number> = { regiao: 104, pac: 92, acoes: 108 };
+const LARGURAS_MIN: Record<ColunaAjustavel, number> = { regiao: 60, pac: 64, acoes: 84 };
+const CHAVE_LARGURAS = 'sorrigo.colunas_procedimentos';
+
+/** Larguras das colunas da tabela de procedimentos: arrastar a borda muda e a escolha fica salva neste navegador. */
+function useLarguraColunas() {
+  const [larguras, setLarguras] = useState(LARGURAS_PADRAO);
+  useEffect(() => {
+    try {
+      const salvo = JSON.parse(localStorage.getItem(CHAVE_LARGURAS) ?? 'null');
+      if (salvo && typeof salvo === 'object') {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setLarguras((atual) => {
+          const novo = { ...atual };
+          for (const c of Object.keys(LARGURAS_PADRAO) as ColunaAjustavel[]) {
+            const v = Number(salvo[c]);
+            if (Number.isFinite(v)) novo[c] = Math.min(400, Math.max(LARGURAS_MIN[c], v));
+          }
+          return novo;
+        });
+      }
+    } catch {}
+  }, []);
+  const iniciarArraste = useCallback((coluna: ColunaAjustavel, larguraInicial: number, e: React.PointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const mover = (ev: PointerEvent) => {
+      // A alça fica na borda esquerda da coluna: arrastar para a esquerda alarga.
+      const nova = Math.min(400, Math.max(LARGURAS_MIN[coluna], Math.round(larguraInicial - (ev.clientX - x0))));
+      setLarguras((atual) => ({ ...atual, [coluna]: nova }));
+    };
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', soltar);
+      setLarguras((atual) => {
+        try {
+          localStorage.setItem(CHAVE_LARGURAS, JSON.stringify(atual));
+        } catch {}
+        return atual;
+      });
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', soltar);
+  }, []);
+  return { larguras, iniciarArraste };
+}
+
+/** Alça de arraste na borda esquerda do cabeçalho de uma coluna. */
+function AlcaColuna({ onPointerDown, rotulo }: { onPointerDown: (e: React.PointerEvent) => void; rotulo: string }) {
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Arraste para mudar a largura de ${rotulo}`}
+      title="Arraste para mudar a largura"
+      onPointerDown={onPointerDown}
+      className="absolute inset-y-0 left-0 z-20 w-2 -translate-x-1/2 cursor-col-resize touch-none hover:bg-marca-400/50"
+    />
+  );
+}
 
 /** Botão do submenu técnico (Endodontia/Implantodontia); só aparece nos procedimentos que têm um. */
 export function BotaoDetalhes({
@@ -153,6 +215,7 @@ export function HistoricoProcedimentos({
   onAbrirFinanceiro,
 }: HistoricoProcedimentosProps) {
   const [menu, setMenu] = useState<MenuProcedimentoAberto | null>(null);
+  const { larguras, iniciarArraste } = useLarguraColunas();
   const fecharMenu = useCallback(() => setMenu(null), []);
   const { catalogo } = useCatalogoProcedimentos();
   // Ícone da CATEGORIA do procedimento (Dentística, Cirurgia...); sem categoria no catálogo, deduz pelo nome.
@@ -214,14 +277,30 @@ export function HistoricoProcedimentos({
         </div>
 
         <div className="flex-1 overflow-auto">
-          <table className="w-full table-fixed text-left border-collapse text-[14px] baixa:text-[13px] text-slate-700">
+          <table style={{ minWidth: 36 + 180 + larguras.regiao + larguras.pac + larguras.acoes }} className="w-full table-fixed text-left border-collapse text-[14px] baixa:text-[13px] text-slate-700">
+            <colgroup>
+              <col style={{ width: 36 }} />
+              <col />
+              <col style={{ width: larguras.regiao }} />
+              <col style={{ width: larguras.pac }} />
+              <col style={{ width: larguras.acoes }} />
+            </colgroup>
             <thead className="sticky top-0 z-10 bg-slate-100">
               <tr className="border-b border-slate-300 text-[13px] font-normal text-slate-700">
                 <th className="py-1 px-2 w-9 font-normal" />
-                <th className="py-1 px-2 font-normal">Procedimento</th>
-                <th className="py-1 px-2 w-[72px] font-normal border-l border-slate-300">Região</th>
-                <th className="py-1 px-2 w-[84px] font-normal text-right border-l border-slate-300">Pac</th>
-                <th className="py-1 px-1 w-[108px] font-normal text-center border-l border-slate-300">Ações</th>
+                <th className="py-1 px-2 font-normal truncate">Procedimento</th>
+                <th className="relative py-1 px-2 font-normal border-l border-slate-300 truncate">
+                  <AlcaColuna rotulo="Região" onPointerDown={(e) => iniciarArraste('regiao', larguras.regiao, e)} />
+                  Região
+                </th>
+                <th className="relative py-1 px-2 font-normal text-right border-l border-slate-300 truncate">
+                  <AlcaColuna rotulo="Valor" onPointerDown={(e) => iniciarArraste('pac', larguras.pac, e)} />
+                  Valor
+                </th>
+                <th className="relative py-1 px-1 font-normal text-center border-l border-slate-300 truncate">
+                  <AlcaColuna rotulo="Ações" onPointerDown={(e) => iniciarArraste('acoes', larguras.acoes, e)} />
+                  Ações
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -245,7 +324,12 @@ export function HistoricoProcedimentos({
                         if (!ehBocaToda(reg.procedimento || '')) onSelecionarDente(reg.numero_dente);
                         setMenu(posicaoDoClique(e, reg));
                       }}
-                      title="Clique para ver as opções do procedimento"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        if (!ehBocaToda(reg.procedimento || '')) onSelecionarDente(reg.numero_dente);
+                        setMenu(posicaoDoClique(e, reg));
+                      }}
+                      title="Clique ou use o botão direito para ver as opções do procedimento"
                       className={`cursor-pointer border-b border-slate-200 transition-colors ${
                         denteFocado === reg.numero_dente && !ehBocaToda(reg.procedimento || '') ? 'bg-slate-100' : 'hover:bg-slate-50'
                       }`}

@@ -41,12 +41,14 @@ function refGeral(registros: OdontogramaRegistro[], dente: number) {
   return prio(registros.filter((r) => r.numero_dente === dente && !r.procedimento.toLowerCase().includes('dente ausente / removido')));
 }
 function refFace(registros: OdontogramaRegistro[], dente: number, face: string) {
-  return prio(registros.filter((r) => {
+  const itens = registros.filter((r) => {
     if (r.numero_dente !== dente) return false;
     if (r.procedimento.toLowerCase().includes('dente ausente / removido')) return false;
     if (r.face === 'Dente Inteiro') return false;
     return r.face.split(',').map((f) => f.trim()).includes(face);
-  }));
+  });
+  // A realizar vence o realizado: face a refazer fica vermelha.
+  return itens.some((r) => r.status === 'PLANEJADO') ? 'PLANEJADO' : prio(itens);
 }
 
 // ---- Dados de teste (gerador determinístico).
@@ -71,6 +73,15 @@ function gerar(qtd: number, semente: number): OdontogramaRegistro[] {
 }
 
 describe('analisarRegistros', () => {
+  it('a realizar sobre face já restaurada pinta a face de vermelho', () => {
+    const mk = (id: string, status: string) =>
+      ({ id, paciente_id: 'p', numero_dente: 36, face: 'Oclusal', procedimento: 'Restauração em resina', status, valor: 0 }) as unknown as OdontogramaRegistro;
+    const a = analisarRegistros([mk('1', 'REALIZADO'), mk('2', 'PLANEJADO')]).get(36)!;
+    expect(a.faces.get('Oclusal')).toBe('PLANEJADO');
+    const b = analisarRegistros([mk('1', 'REALIZADO'), mk('2', 'REALIZADO')]).get(36)!;
+    expect(b.faces.get('Oclusal')).toBe('REALIZADO');
+  });
+
   it('dente sem registros usa a análise vazia', () => {
     const m = analisarRegistros([]);
     expect(m.size).toBe(0);

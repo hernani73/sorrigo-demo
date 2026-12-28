@@ -25,6 +25,7 @@ parecer jurídico: peça revisão de um advogado de proteção de dados antes de
 - **Senha** do cadastro com no mínimo 10 caracteres, letras e números. Para valer também na troca de senha e
   nas contas criadas pelo painel, ajuste em Supabase → Authentication → Policies (tamanho mínimo e exigências).
 - **Saída automática** depois de 4 horas sem uso (`NEXT_PUBLIC_HORAS_INATIVIDADE` na Vercel; 0 desliga).
+  Não vale para o aplicativo instalado no celular ou tablet, que fica conectado: proteja o aparelho com bloqueio de tela.
 - **Papéis**: admin (tudo), dentista (tudo menos ações de admin) e recepção (sem anamnese, exames, prescrições e
   histórico do prontuário; vê o odontograma sem alterar). A regra vale no banco (RLS), não só na tela.
   O admin cadastra a equipe em Cadastros → Equipe e acessos: cada pessoa com o próprio login, senha provisória
@@ -32,17 +33,37 @@ parecer jurídico: peça revisão de um advogado de proteção de dados antes de
 - **Registro de acessos** (`acessos_prontuario`): quem abriu ou exportou cada prontuário e quando, só com ids e
   e-mail de quem acessou. Só o admin da clínica vê (aba Histórico do paciente). Não pode ser editado nem apagado.
 
+## Inteligência artificial (Google Gemini)
+- As funções de IA (`/api/ia/*`) rodam só no servidor; a `GEMINI_API_KEY` nunca chega ao navegador.
+- **Suboperador:** o Google (API Gemini) processa os textos enviados. Use uma chave de projeto com faturamento
+  (Cloud Billing) ativo — nos termos pagos da API, o Google não usa os dados para treinar modelos; no plano
+  gratuito pode usar. Guarde o aceite dos termos e inclua o Google na lista de suboperadores de `/privacidade`.
+- **Minimização:** antes do envio, `src/lib/ia/anonimizador.ts` troca CPF, CNPJ, CEP, telefone, e-mail e links por
+  marcadores e remove os sobrenomes (fica só o primeiro nome). O nome completo nunca vai ao Gemini.
+  Os marcadores voltam ao texto só no servidor, depois da resposta.
+- **Quem pode:** assistente clínico (resumo da anamnese, alertas, evolução, extração) = admin e dentista;
+  mensagens e explicação de orçamento = toda a equipe. A recepção não alcança dados clínicos por esse caminho.
+- **Sem decisão automatizada:** a IA só sugere. Nada é gravado no prontuário nem enviado ao paciente sem a
+  revisão de uma pessoa (art. 20 da LGPD).
+- **Registro:** `ia_usos` guarda quem usou, quando, qual função e quantos tokens — nunca o conteúdo.
+  Os logs de erro trazem só o código do erro.
+
 ## O que você (responsável pelo SorriGo) precisa fazer
-1. Defina na Vercel `NEXT_PUBLIC_PRIVACIDADE_EMAIL` (canal do encarregado — Res. 18/2024 exige divulgar
-   identidade e contato) e, se quiser, `NEXT_PUBLIC_RESPONSAVEL_SORRIGO`.
-2. Indique um encarregado (pode ser você, enquanto agente de pequeno porte, ou um canal) e mantenha-o público.
+1. A identificação (nome, CPF, endereço) e o e-mail de privacidade ficam em `src/lib/legal.ts`
+   (`NEXT_PUBLIC_PRIVACIDADE_EMAIL` na Vercel substitui o e-mail). Confira que o e-mail chega: o domínio usa o
+   ImprovMX para encaminhar.
+2. O encarregado divulgado é o próprio responsável. Quando os textos mudam, o administrador de cada clínica vê
+   o aviso de novo aceite no sistema.
 3. Tenha um contrato/cláusulas com cada suboperador (Supabase, Vercel, Resend, Mercado Pago, Memed) — os
    termos padrão deles costumam incluir DPA; guarde as versões aceitas.
-4. Transferência internacional (art. 33): servidores do Supabase/Vercel ficam nos EUA; documente a base
-   (cláusulas-padrão do fornecedor) no seu registro de operações.
+4. Transferência internacional (art. 33): desde 11/12/2026 o banco, o login e os arquivos ficam no Supabase de
+   São Paulo (projeto hgsdental-sp) e o processamento da Vercel em gru1 (São Paulo). Seguem fora do Brasil: o
+   Resend (e-mails, EUA, até mudar a região) e o suporte e a sede dos fornecedores. Documente a base (cláusulas-
+   padrão do fornecedor) no seu registro de operações. O projeto antigo dos EUA (hgsdental) foi apagado pelo responsável
+   (informado em 13/12/2026).
 5. Mantenha o **registro das operações de tratamento** (art. 37) — uma planilha com dados, finalidade, base
    legal, fornecedores e prazo de guarda já basta.
-6. **Backups:** o plano gratuito do Supabase não faz backup automático. Use `scripts/backup-banco.sh`
+6. **Backups:** o plano gratuito do Supabase não faz backup automático (o projeto de São Paulo está nele). Use `scripts/backup-banco.sh`
    (banco inteiro, criptografado) e o backup do painel do desenvolvedor (arquivos por clínica), e guarde-os em
    local protegido (contêm dados de saúde). Opções pagas e o caminho para mudar o banco para São Paulo:
    `docs/BACKUP-E-REGIAO.md`.

@@ -19,6 +19,26 @@ export function situacaoInatividade(ultima: number | null, agora: number, limite
   return { tipo: 'ativo' };
 }
 
+const CHAVE_APP_CELULAR = 'sorrigo:app-no-celular';
+
+/**
+ * No aplicativo instalado no celular (ou tablet) a sessão não cai por tempo. A marca
+ * gravada vale também para o navegador do mesmo aparelho: no Android os dois dividem
+ * a sessão, e a saída pelo navegador desconectaria o aplicativo.
+ */
+export function semSaidaPorTempo(): boolean {
+  const toque = window.matchMedia('(pointer: coarse)').matches;
+  const instalado =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true; // iPhone
+  try {
+    if (toque && instalado) localStorage.setItem(CHAVE_APP_CELULAR, '1');
+    return localStorage.getItem(CHAVE_APP_CELULAR) === '1' || (toque && instalado);
+  } catch {
+    return toque && instalado;
+  }
+}
+
 export function lerUltimaAtividade(): number | null {
   try {
     const v = localStorage.getItem(CHAVE);

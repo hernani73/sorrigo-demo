@@ -19,6 +19,8 @@ import {
 import { linkOrcamento } from '@/lib/publico';
 import { extrairDadosProcedimento, rotuloRegiaoRegistro } from '@/lib/prontuario';
 import { useClinicaAtual } from '@/lib/useClinicaAtual';
+import { ModalMensagemIA } from '@/components/ia/ModalMensagemIA';
+import { explicarOrcamentoIA } from '@/lib/ia/cliente';
 import type { OdontogramaRegistro, Paciente } from '@/types/database';
 import {
   Check,
@@ -28,11 +30,13 @@ import {
   MessageCircle,
   Pencil,
   Plus,
+  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
 import { avisar, confirmar } from '@/lib/avisos';
 import { Modal } from '@/components/ui/Modal';
+import { AssinaturaIcp } from '@/components/AssinaturaIcp';
 import { Carregando } from '@/components/ui/Carregando';
 
 interface AbaOrcamentosProps {
@@ -42,18 +46,35 @@ interface AbaOrcamentosProps {
 
 const FORMAS = ['PIX', 'Cartão de Crédito', 'Cartão de Débito', 'Dinheiro', 'Boleto / Carnê', 'Transferência'];
 
+/** Texto puro do orçamento, para o PDF assinado com certificado digital. */
+function textoOrcamento(o: Orcamento, nomePaciente: string, nomeClinica?: string): string {
+  const linhas = [
+    `ORÇAMENTO Nº ${o.numero}${nomeClinica ? ` - ${nomeClinica}` : ''}`,
+    `Paciente: ${nomePaciente}`,
+    `Data: ${new Date(o.criado_em).toLocaleDateString('pt-BR')}`,
+    '',
+    ...o.itens.map((i) => {
+      const onde = [i.dente ? `dente ${i.dente}` : '', i.face ?? ''].filter(Boolean).join(', ');
+      return `- ${i.procedimento}${onde ? ` (${onde})` : ''}: ${moeda(Number(i.valor || 0))}`;
+    }),
+    '',
+    `Subtotal: ${moeda(o.subtotal)}`,
+    ...(o.desconto > 0 ? [`Desconto: ${moeda(o.desconto)}`] : []),
+    `Total: ${moeda(o.total)}`,
+    ...(o.parcelas > 1
+      ? [`Pagamento: ${o.entrada > 0 ? `entrada de ${moeda(o.entrada)} + ` : ''}${o.parcelas}x de ${moeda(valorParcela(o))}`]
+      : []),
+    ...(o.forma_pagamento ? [`Forma de pagamento: ${o.forma_pagamento}`] : []),
+    ...(o.validade ? [`Válido até: ${new Date(`${o.validade}T12:00:00`).toLocaleDateString('pt-BR')}`] : []),
+    ...(o.observacoes?.trim() ? ['', `Observações: ${o.observacoes.trim()}`] : []),
+  ];
+  return linhas.join('\n');
+}
+
 function emDias(dias: number): string {
   const d = new Date();
   d.setDate(d.getDate() + dias);
   return d.toLocaleDateString('en-CA');
-}
-
-/** Texto curto de um item: procedimento, dente/região e face. */
-function descreverItem(i: ItemOrcamento): string {
-  const partes = [i.procedimento];
-  if (i.dente) partes.push(`Dente ${i.dente}`);
-  if (i.face && i.face !== 'Dente Inteiro') partes.push(i.face);
-  return partes.join(' • ');
 }
 
 export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
@@ -62,6 +83,23 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [editando, setEditando] = useState<Orcamento | 'novo' | null>(null);
+  const [assinando, setAssinando] = useState<Orcamento | null>(null);
+  const [explicando, setExplicando] = useState<string | null>(null);
+
+  // Procedimentos planejados, com valor, que ainda não estão em nenhum orçamento (exceto recusados).
+  const registrosOrcados = useMemo(() => {
+    const ids = new Set<string>();
+    for (const o of orcamentos) {
+      if (o.status === 'RECUSADO') continue;
+      for (const i of o.itens ?? []) if (i.registro_id) ids.add(i.registro_id);
+    }
+    return ids;
+  }, [orcamentos]);
+  const pendentes = useMemo(
+    () => registros.filter((r) => r.status === 'PLANEJADO' && Number(r.valor || 0) > 0 && !registrosOrcados.has(r.id)),
+    [registros, registrosOrcados]
+  );
+  const totalPendentes = pendentes.reduce((s, r) => s + Number(r.valor || 0), 0);
 
   const buscar = useCallback(
     () =>
@@ -97,6 +135,15 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
     if (status === 'APROVADO') alteracoes.aprovado_em = new Date().toISOString();
     if (status === 'ENVIADO' && !o.enviado_em) alteracoes.enviado_em = new Date().toISOString();
     const { error } = await supabase.from('orcamentos').update(alteracoes).eq('id', o.id);
+    if (error) avisar.erro('Erro ao atualizar orçamento: ' + error.message);
+    recarregar();
+  }
+
+  async function alternarPago(o: Orcamento) {
+    const { error } = await supabase
+      .from('orcamentos')
+      .update({ quitado_em: o.quitado_em ? null : new Date().toISOString() })
+      .eq('id', o.id);
     if (error) avisar.erro('Erro ao atualizar orçamento: ' + error.message);
     recarregar();
   }
@@ -151,6 +198,14 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
     recarregar();
   }
 
+  async function editar(o: Orcamento) {
+    if (o.status === 'APROVADO' && !await confirmar(
+      `O orçamento nº ${o.numero} já foi aprovado. Alterar itens ou valores muda o total que o paciente aprovou e o saldo a receber. Deseja editar mesmo assim?`,
+      { textoConfirmar: 'Editar' }
+    )) return;
+    setEditando(o);
+  }
+
   async function excluir(o: Orcamento) {
     if (!await confirmar(`Excluir o orçamento nº ${o.numero}? O link enviado ao paciente deixará de funcionar.`, { perigo: true })) return;
     const { error } = await supabase.from('orcamentos').delete().eq('id', o.id);
@@ -175,8 +230,7 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
             <FileText size={22} className="text-marca-600" /> Orçamentos
           </h2>
           <p className="text-xs text-slate-500">
-            Monte a partir dos procedimentos planejados no odontograma, envie por WhatsApp ou e-mail e
-            acompanhe a aprovação.
+            Monte a partir dos procedimentos planejados no odontograma, edite itens e valores quando precisar, envie por WhatsApp ou e-mail e acompanhe a aprovação.
           </p>
         </div>
         <button type="button" onClick={() => setEditando('novo')}
@@ -184,6 +238,28 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
           <Plus size={19} /> Novo orçamento
         </button>
       </div>
+
+      {!carregando && pendentes.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-amber-900">
+            <strong>
+              {pendentes.length} procedimento{pendentes.length > 1 ? 's' : ''} planejado
+              {pendentes.length > 1 ? 's' : ''} fora de orçamento ({moeda(totalPendentes)})
+            </strong>
+            <div className="mt-0.5 text-amber-800">
+              {pendentes
+                .slice(0, 3)
+                .map((r) => extrairDadosProcedimento(r).titulo)
+                .join(', ')}
+              {pendentes.length > 3 ? ` e mais ${pendentes.length - 3}` : ''}
+            </div>
+          </div>
+          <button type="button" onClick={() => setEditando('novo')}
+            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-2 rounded-lg">
+            Criar orçamento com estes
+          </button>
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
         {carregando ? (
@@ -203,6 +279,11 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
                   <span className="text-[12px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
                     {o.tipo === 'CONVENIO' ? 'Convênio' : 'Particular'}
                   </span>
+                  {o.quitado_em && (
+                    <span className="text-[12px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded">
+                      Pago ✓
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs text-slate-500">
                   {new Date(o.criado_em).toLocaleDateString('pt-BR')} • {o.itens.length} item(ns)
@@ -225,6 +306,10 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
                   title="Abrir para ver ou imprimir">
                   <ExternalLink size={15} /> Ver / imprimir
                 </a>
+                <button type="button" onClick={() => setExplicando(o.id)} title="Explicar o orçamento ao paciente com IA"
+                  className="inline-flex items-center gap-1 text-[13px] font-bold bg-violet-600 text-white px-2 py-1 rounded hover:bg-violet-700">
+                  ✨ Explicar com IA
+                </button>
                 <button type="button" onClick={() => enviarWhatsApp(o)}
                   className="inline-flex items-center gap-1 text-[13px] font-bold bg-emerald-600 text-white px-2 py-1 rounded hover:bg-emerald-700">
                   <MessageCircle size={15} /> WhatsApp
@@ -234,14 +319,24 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
                   className="inline-flex items-center gap-1 text-[13px] font-bold bg-sky-600 text-white px-2 py-1 rounded hover:bg-sky-700 disabled:opacity-40">
                   <Mail size={15} /> E-mail
                 </button>
-                {o.status !== 'APROVADO' && (
-                  <>
-                    <button type="button" onClick={() => alterarStatus(o, 'APROVADO')} title="Marcar como aprovado"
-                      className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded"><Check size={18} /></button>
-                    <button type="button" onClick={() => setEditando(o)} title="Editar"
-                      className="p-1.5 text-slate-500 hover:text-marca-700 rounded"><Pencil size={18} /></button>
-                  </>
+                <button type="button" onClick={() => setAssinando(o)}
+                  title="Assinar o orçamento com certificado digital (ICP-Brasil)"
+                  className="inline-flex items-center gap-1 text-[13px] font-bold border border-marca-600 text-marca-700 px-2 py-1 rounded hover:bg-marca-50">
+                  <ShieldCheck size={15} /> Assinar
+                </button>
+                {o.status === 'APROVADO' && (
+                  <button type="button" onClick={() => alternarPago(o)}
+                    title={o.quitado_em ? 'Desmarcar como pago' : 'Marcar como pago: sai do saldo a receber'}
+                    className="text-[13px] font-bold border border-emerald-600 text-emerald-700 px-2 py-1 rounded hover:bg-emerald-50">
+                    {o.quitado_em ? 'Desmarcar pago' : 'Marcar como pago'}
+                  </button>
                 )}
+                {o.status !== 'APROVADO' && (
+                  <button type="button" onClick={() => alterarStatus(o, 'APROVADO')} title="Marcar como aprovado"
+                    className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded"><Check size={18} /></button>
+                )}
+                <button type="button" onClick={() => editar(o)} title="Editar itens, valores e condições"
+                  className="p-1.5 text-slate-500 hover:text-marca-700 rounded"><Pencil size={18} /></button>
                 {o.status !== 'RECUSADO' && o.status !== 'APROVADO' && (
                   <button type="button" onClick={() => alterarStatus(o, 'RECUSADO')} title="Marcar como recusado"
                     className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"><X size={18} /></button>
@@ -254,10 +349,38 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
         )}
       </div>
 
+      {explicando && (
+        <ModalMensagemIA
+          titulo="Explicar orçamento ao paciente"
+          telefone={paciente.telefone}
+          gerar={(tom) => explicarOrcamentoIA(explicando, tom)}
+          onFechar={() => setExplicando(null)}
+        />
+      )}
+
+      {assinando && (
+        <Modal onFechar={() => setAssinando(null)} rotulo="Assinar orçamento" className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 p-4">
+          <div className="mx-auto max-w-lg rounded-xl bg-white p-4 shadow-xl space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">Assinar orçamento nº {assinando.numero}</h3>
+              <button type="button" onClick={() => setAssinando(null)} title="Fechar" className="p-1 text-slate-400 hover:text-slate-700">
+                <X size={20} />
+              </button>
+            </div>
+            <AssinaturaIcp
+              titulo={`Orçamento nº ${assinando.numero} - ${paciente.nome}`}
+              cabecalho={clinica?.nome}
+              texto={textoOrcamento(assinando, paciente.nome, clinica?.nome)}
+            />
+          </div>
+        </Modal>
+      )}
+
       {editando && (
         <EditorOrcamento
           paciente={paciente}
           registros={registros}
+          jaOrcados={registrosOrcados}
           orcamento={editando === 'novo' ? null : editando}
           onFechar={() => setEditando(null)}
           onSalvo={() => {
@@ -273,19 +396,22 @@ export function AbaOrcamentos({ paciente, registros }: AbaOrcamentosProps) {
 interface EditorProps {
   paciente: Paciente;
   registros: OdontogramaRegistro[];
+  /** Registros que já estão em outro orçamento: vêm desmarcados num orçamento novo. */
+  jaOrcados?: Set<string>;
   orcamento: Orcamento | null;
   onFechar: () => void;
   onSalvo: () => void;
 }
 
-function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: EditorProps) {
+function EditorOrcamento({ paciente, registros, jaOrcados, orcamento, onFechar, onSalvo }: EditorProps) {
   const { convenios } = useConvenios();
   const { profissionais } = useProfissionais();
 
   // Itens disponíveis: procedimentos planejados com valor (ou os itens do orçamento em edição).
   const itensIniciais = useMemo<(ItemOrcamento & { incluir: boolean })[]>(() => {
-    if (orcamento) return orcamento.itens.map((i) => ({ ...i, incluir: true }));
-    return registros
+    const doOrcamento = orcamento ? orcamento.itens.map((i) => ({ ...i, incluir: true })) : [];
+    const jaNoOrcamento = new Set(doOrcamento.map((i) => i.registro_id).filter(Boolean));
+    const disponiveis = registros
       .filter((r) => r.status === 'PLANEJADO')
       .map((r) => ({
         registro_id: r.id,
@@ -294,9 +420,14 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
         dente: rotuloRegiaoRegistro(r.procedimento) ? null : r.numero_dente,
         face: r.face,
         valor: Number(r.valor || 0),
-        incluir: true,
-      }));
-  }, [orcamento, registros]);
+        // Novo: já vem marcado só o que tem valor e ainda não está em outro orçamento.
+        // Ao editar, os planejados que ficaram de fora vêm desmarcados, prontos para incluir.
+        incluir: !orcamento && Number(r.valor || 0) > 0 && !jaOrcados?.has(r.id),
+      }))
+      .filter((i) => !jaNoOrcamento.has(i.registro_id) && (!orcamento || !jaOrcados?.has(i.registro_id as string)))
+      .sort((a, b) => Number(b.incluir) - Number(a.incluir));
+    return [...doOrcamento, ...disponiveis];
+  }, [orcamento, registros, jaOrcados]);
 
   const [itens, setItens] = useState(itensIniciais);
   const [tipo, setTipo] = useState<Orcamento['tipo']>(
@@ -411,14 +542,26 @@ function EditorOrcamento({ paciente, registros, orcamento, onFechar, onSalvo }: 
             )}
             <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-64 overflow-y-auto">
               {itens.map((i, idx) => (
-                <label key={idx} className="flex items-center gap-3 px-3 py-2 text-xs">
-                  <input type="checkbox" checked={i.incluir}
+                <div key={idx} className={`flex items-center gap-2 px-3 py-2 text-xs ${i.incluir ? '' : 'bg-slate-50'}`}>
+                  <input type="checkbox" checked={i.incluir} aria-label="Incluir no orçamento"
                     onChange={(e) => setItens((l) => l.map((x, k) => (k === idx ? { ...x, incluir: e.target.checked } : x)))} />
-                  <span className="flex-1 text-slate-700">{descreverItem(i)}</span>
-                  <input type="number" step="0.01" min="0" value={i.valor}
+                  <div className="flex-1 min-w-0">
+                    <input type="text" value={i.procedimento} aria-label="Procedimento"
+                      onChange={(e) => setItens((l) => l.map((x, k) => (k === idx ? { ...x, procedimento: e.target.value } : x)))}
+                      className={`w-full border border-transparent hover:border-slate-300 focus:border-slate-300 rounded px-1.5 py-1 ${i.incluir ? 'text-slate-700' : 'text-slate-400'}`} />
+                    {(i.dente || (i.face && i.face !== 'Dente Inteiro')) && (
+                      <div className="px-1.5 text-[11px] text-slate-500">
+                        {[i.dente ? `Dente ${i.dente}` : '', i.face && i.face !== 'Dente Inteiro' ? i.face : ''].filter(Boolean).join(' • ')}
+                      </div>
+                    )}
+                  </div>
+                  <input type="number" step="0.01" min="0" value={i.valor} aria-label="Valor"
                     onChange={(e) => setItens((l) => l.map((x, k) => (k === idx ? { ...x, valor: Number(e.target.value) } : x)))}
                     className="w-28 border border-slate-300 rounded px-2 py-1 text-right" />
-                </label>
+                  <button type="button" title="Remover item" aria-label="Remover item"
+                    onClick={() => setItens((l) => l.filter((_, k) => k !== idx))}
+                    className="p-1 text-slate-400 hover:text-red-600 rounded"><Trash2 size={16} /></button>
+                </div>
               ))}
             </div>
             <div className="flex gap-2 mt-2">
