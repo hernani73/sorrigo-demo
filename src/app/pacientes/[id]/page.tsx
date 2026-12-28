@@ -863,10 +863,7 @@ function ConteudoProntuario() {
           key={registroEtapas.id}
           registro={registroEtapas}
           onFechar={() => setRegistroEtapas(null)}
-          onSalvo={() => {
-            setRegistroEtapas(null);
-            carregarDados();
-          }}
+          onSalvo={carregarDados}
         />
       )}
       {registroDetalhes && tipoDetalheAberto && (

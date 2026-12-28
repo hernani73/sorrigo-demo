@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { ClipboardList, Trash2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Check, ClipboardList, Pencil, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { OdontogramaRegistro } from '@/types/database';
 import { extrairDadosProcedimento } from '@/lib/prontuario';
@@ -16,6 +16,7 @@ import {
   type NotaHistorico,
 } from '@/lib/detalhesClinicos';
 import { Modal } from '@/components/ui/Modal';
+import { confirmar } from '@/lib/avisos';
 
 const campo =
   'w-full border border-slate-300 rounded-md px-2 py-1.5 text-sm text-slate-700 bg-white focus:outline-none focus:border-marca-600 placeholder:text-slate-400';
@@ -35,46 +36,47 @@ function deCampoData(valor: string): string | null {
 interface Props {
   registro: OdontogramaRegistro;
   onFechar: () => void;
+  /** Chamado a cada gravação (a janela continua aberta). */
   onSalvo: () => void;
 }
 
-/** Anotações das etapas realizadas de um procedimento (data, texto e autor). Vale para qualquer procedimento. */
+function formatarData(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Anotações das etapas realizadas de um procedimento (data, texto e autor). Vale para qualquer
+ * procedimento, mesmo já Realizado. Cada ação grava na hora: não há botão "Gravar".
+ */
 export function ModalEtapasProcedimento({ registro, onFechar, onSalvo }: Props) {
   const titulo = extrairDadosProcedimento(registro).titulo;
   const semColuna = semColunaDetalhes(registro);
   const [notas, setNotas] = useState<NotaHistorico[]>(() => etapasDoRegistro(registro));
   const [texto, setTexto] = useState('');
   const [data, setData] = useState(() => paraCampoData(new Date().toISOString()));
+  const [editando, setEditando] = useState<{ i: number; texto: string; data: string } | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Última versão gravada de `detalhes`, para as gravações seguintes não perderem as seções já salvas.
+  const detalhesRef = useRef<DetalhesProcedimento>(registro.detalhes ?? {});
 
   async function autorAtual(): Promise<string | null> {
     const { data: s } = await supabase.auth.getSession();
     return s.session?.user.email ?? null;
   }
 
-  async function inserir() {
-    const t = texto.trim();
-    if (!t) return;
-    const autor = await autorAtual();
-    setNotas((n) => [...n, { em: deCampoData(data) ?? new Date().toISOString(), texto: t, autor }]);
-    setTexto('');
-    setData(paraCampoData(new Date().toISOString()));
-  }
-
-  async function gravar() {
+  /** Grava a lista inteira de etapas; só atualiza a tela se o Supabase aceitar. */
+  async function persistir(proximas: NotaHistorico[]): Promise<boolean> {
     setErro(null);
     setSalvando(true);
-    let final = notas;
-    if (texto.trim()) {
-      final = [...notas, { em: deCampoData(data) ?? new Date().toISOString(), texto: texto.trim(), autor: await autorAtual() }];
-    }
-    final = final.filter((n) => n.texto.trim());
-    const atual: DetalhesProcedimento = registro.detalhes ?? {};
+    const atual = detalhesRef.current;
     const detalhes: DetalhesProcedimento =
       tipoDetalhe(registro.procedimento) === 'ENDODONTIA'
-        ? { ...atual, endodontia: { ...(atual.endodontia ?? endodontiaInicial(registro)), historico: final } }
-        : { ...atual, etapas: final };
+        ? { ...atual, endodontia: { ...(atual.endodontia ?? endodontiaInicial(registro)), historico: proximas } }
+        : { ...atual, etapas: proximas };
     const { error } = await supabase.from('odontograma_registros').update({ detalhes }).eq('id', registro.id);
     setSalvando(false);
     if (error) {
@@ -83,9 +85,38 @@ export function ModalEtapasProcedimento({ registro, onFechar, onSalvo }: Props) 
           ? `Ainda não é possível gravar: rode a migration ${MIGRATION_DETALHES} no Supabase e recarregue a página.`
           : 'Não foi possível gravar: ' + error.message
       );
-      return;
+      return false;
     }
+    detalhesRef.current = detalhes;
+    setNotas(proximas);
     onSalvo();
+    return true;
+  }
+
+  async function adicionar() {
+    const t = texto.trim();
+    if (!t) return;
+    const nova: NotaHistorico = { em: deCampoData(data) ?? new Date().toISOString(), texto: t, autor: await autorAtual() };
+    if (await persistir([...notas, nova])) {
+      setTexto('');
+      setData(paraCampoData(new Date().toISOString()));
+    }
+  }
+
+  async function salvarEdicao() {
+    if (!editando) return;
+    const t = editando.texto.trim();
+    if (!t) return setErro('Escreva o texto da etapa ou remova a anotação.');
+    const iso = deCampoData(editando.data);
+    const ok = await persistir(
+      notas.map((n, j) => (j === editando.i ? { ...n, texto: t, em: iso ?? n.em } : n))
+    );
+    if (ok) setEditando(null);
+  }
+
+  async function remover(i: number) {
+    if (!(await confirmar('Remover esta anotação de etapa?', { perigo: true }))) return;
+    await persistir(notas.filter((_, j) => j !== i));
   }
 
   const ordenadas = notas
@@ -143,8 +174,8 @@ export function ModalEtapasProcedimento({ registro, onFechar, onSalvo }: Props) 
             />
             <button
               type="button"
-              onClick={inserir}
-              disabled={!texto.trim()}
+              onClick={adicionar}
+              disabled={!texto.trim() || salvando || semColuna}
               className="self-start rounded-md bg-marca-600 hover:bg-marca-700 text-white text-sm font-bold px-4 py-1.5 disabled:bg-slate-300"
             >
               Adicionar etapa
@@ -155,53 +186,75 @@ export function ModalEtapasProcedimento({ registro, onFechar, onSalvo }: Props) 
             <p className="text-sm text-slate-500">Nenhuma etapa anotada ainda.</p>
           ) : (
             <ul className="space-y-2">
-              {ordenadas.map(({ nota, i }) => (
-                <li key={i} className="flex flex-col sm:flex-row gap-2 border border-slate-200 rounded-md p-2 bg-slate-50">
-                  <input
-                    type="datetime-local"
-                    value={paraCampoData(nota.em)}
-                    onChange={(e) => {
-                      const iso = deCampoData(e.target.value);
-                      if (iso) setNotas((n) => n.map((x, j) => (j === i ? { ...x, em: iso } : x)));
-                    }}
-                    title="Editar data e hora"
-                    className={`${campo} sm:w-52 shrink-0 text-xs`}
-                  />
-                  <div className="flex-1 min-w-0">
+              {ordenadas.map(({ nota, i }) =>
+                editando?.i === i ? (
+                  <li key={i} className="border-2 border-marca-600/40 rounded-md p-2 bg-marca-50/40 space-y-2">
+                    <input
+                      type="datetime-local"
+                      value={editando.data}
+                      onChange={(e) => setEditando({ ...editando, data: e.target.value })}
+                      className={`${campo} sm:w-56`}
+                    />
                     <textarea
-                      value={nota.texto}
-                      onChange={(e) => setNotas((n) => n.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))}
-                      rows={Math.min(6, Math.max(2, nota.texto.split('\n').length))}
+                      autoFocus
+                      value={editando.texto}
+                      onChange={(e) => setEditando({ ...editando, texto: e.target.value })}
+                      rows={Math.min(8, Math.max(3, editando.texto.split('\n').length))}
                       className={`${campo} resize-y`}
                     />
-                    {nota.autor && <div className="text-xs text-slate-400 mt-0.5">{nota.autor}</div>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setNotas((n) => n.filter((_, j) => j !== i))}
-                    title="Remover anotação"
-                    className="text-slate-400 hover:text-red-600 p-1 self-start"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </li>
-              ))}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={salvarEdicao}
+                        disabled={salvando}
+                        className="inline-flex items-center gap-1 rounded-md bg-marca-600 hover:bg-marca-700 text-white text-sm font-bold px-3 py-1 disabled:bg-slate-300"
+                      >
+                        <Check size={16} /> Salvar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditando(null)}
+                        className="rounded-md border border-slate-300 text-sm text-slate-700 px-3 py-1 hover:bg-slate-50"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </li>
+                ) : (
+                  <li key={i} className="flex gap-2 border border-slate-200 rounded-md p-2.5 bg-slate-50">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-semibold text-slate-500">{formatarData(nota.em)}</div>
+                      <p className="text-sm text-slate-800 whitespace-pre-wrap break-words mt-0.5">{nota.texto}</p>
+                      {nota.autor && <div className="text-xs text-slate-400 mt-0.5">{nota.autor}</div>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditando({ i, texto: nota.texto, data: paraCampoData(nota.em) })}
+                      title="Editar etapa"
+                      className="text-slate-400 hover:text-marca-600 p-1 self-start"
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remover(i)}
+                      title="Remover etapa"
+                      className="text-slate-400 hover:text-red-600 p-1 self-start"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </li>
+                )
+              )}
             </ul>
           )}
           {erro && <p className="text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 text-sm">{erro}</p>}
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
-          <button type="button" onClick={onFechar} className="px-4 py-1.5 rounded-md border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={gravar}
-            disabled={salvando || semColuna}
-            className="px-4 py-1.5 rounded-md bg-marca-600 hover:bg-marca-700 text-white text-sm font-bold disabled:bg-slate-300"
-          >
-            {salvando ? 'Gravando…' : 'Gravar anotações'}
+        <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between gap-2">
+          <span className="text-xs text-slate-500">{salvando ? 'Gravando…' : 'As alterações são gravadas na hora.'}</span>
+          <button type="button" onClick={onFechar} className="px-4 py-1.5 rounded-md bg-marca-600 hover:bg-marca-700 text-white text-sm font-bold">
+            Fechar
           </button>
         </div>
       </div>
