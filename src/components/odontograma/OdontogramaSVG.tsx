@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BoxSelect } from 'lucide-react';
+import { BoxSelect, XCircle } from 'lucide-react';
 import { useFormularioProcedimento, useMenusOdontograma, useSelecaoDentes } from '@/components/odontograma/useEstadoOdontograma';
 import { OdontogramaRegistro } from '@/types/database';
 import { useCatalogoProcedimentos } from '@/lib/useCatalogoProcedimentos';
@@ -647,6 +647,13 @@ export function OdontogramaSVG({
   const [retanguloSelecao, setRetanguloSelecao] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const arrastouRef = useRef(false);
 
+  // Limpa a seleção (dentes e faces) e solta o dente em foco.
+  function desfazerSelecao() {
+    setDentesSelecionados([]);
+    setFacesSelecionadas([]);
+    onSelecionarDenteFocado?.(null);
+  }
+
   function iniciarArrasto(e: React.PointerEvent<HTMLDivElement>) {
     if (!selecaoMultipla || e.button !== 0) return;
     const inicio = { x: e.clientX, y: e.clientY };
@@ -751,6 +758,20 @@ export function OdontogramaSVG({
             <span className="text-xs text-slate-500">
               Arraste sobre os dentes para selecionar (Shift soma à seleção)
             </span>
+          )}
+          {dentesSelecionados.length > 0 && (
+            <button
+              type="button"
+              onClick={desfazerSelecao}
+              title="Limpar os dentes e faces selecionados"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+            >
+              <XCircle size={14} />
+              Desfazer seleção
+              <span className="rounded-full bg-violet-100 px-1.5 text-[11px] font-bold text-violet-700">
+                {dentesSelecionados.length}
+              </span>
+            </button>
           )}
           <button
             type="button"
