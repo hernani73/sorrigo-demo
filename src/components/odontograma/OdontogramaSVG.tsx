@@ -121,7 +121,9 @@ export function OdontogramaSVG({
     if (denteFocado === null) {
       setDentesSelecionados([]);
       setFacesSelecionadas([]);
-    } else if (denteFocado !== undefined) {
+    } else if (denteFocado !== undefined && !dentesSelecionados.includes(denteFocado)) {
+      // Só reinicia a seleção quando o foco vem de fora (ex.: linha do histórico). Se o dente em foco já
+      // faz parte da seleção (clique ou retângulo no odontograma), a seleção múltipla é preservada.
       setDentesSelecionados([denteFocado]);
       setFacesSelecionadas(['Dente Inteiro']);
       if (familiaEndodontica(procedimento)) {
