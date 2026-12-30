@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { PedidoCompra } from '@/components/estoque/PedidoCompra';
+import type { Fornecedor } from '@/lib/fornecedores';
 import { supabase } from '@/lib/supabase';
 import {
   type EstoqueItem,
@@ -20,6 +23,7 @@ import {
   SlidersHorizontal,
   Trash2,
   X,
+  ShoppingCart,
 } from 'lucide-react';
 import { RecursoBloqueado } from '@/components/layout/RecursoBloqueado';
 import { planoAtual, planoLibera, type Plano } from '@/lib/planos';
@@ -43,6 +47,7 @@ const ITEM_VAZIO: FormItem = {
   quantidade_minima: 0,
   custo_unitario: null,
   fornecedor: '',
+  fornecedor_id: null,
   validade: null,
   ativo: true,
   quantidadeInicial: 0,
@@ -73,6 +78,15 @@ export default function EstoquePage() {
   const [formItem, setFormItem] = useState<FormItem | null>(null);
   const [movimento, setMovimento] = useState<{ item: EstoqueItem; tipo: EstoqueMovimento['tipo'] } | null>(null);
   const [historico, setHistorico] = useState<EstoqueItem | null>(null);
+  const [mostrarPedido, setMostrarPedido] = useState(false);
+  const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
+  useEffect(() => {
+    supabase
+      .from('fornecedores')
+      .select('*')
+      .order('nome', { ascending: true })
+      .then(({ data }) => setFornecedores(((data as Fornecedor[]) ?? []).filter((f) => f.ativo)));
+  }, []);
 
   function buscar() {
     return supabase.from('estoque_itens').select('*').order('nome', { ascending: true });
@@ -119,7 +133,9 @@ export default function EstoquePage() {
     const payload = {
       ...dados,
       nome: dados.nome.trim(),
-      fornecedor: dados.fornecedor?.trim() || null,
+      // Guarda o id e também o nome (texto), para relatórios e telas antigas.
+      fornecedor_id: dados.fornecedor_id || null,
+      fornecedor: fornecedores.find((f) => f.id === dados.fornecedor_id)?.nome ?? (dados.fornecedor?.trim() || null),
       custo_unitario: dados.custo_unitario ?? null,
       validade: dados.validade || null,
       quantidade_minima: Number(dados.quantidade_minima) || 0,
@@ -165,10 +181,18 @@ export default function EstoquePage() {
           </h1>
           <p className="text-xs text-slate-500">Materiais da clínica, entradas, saídas e alerta de estoque mínimo.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {abaixoDoMinimo.length > 0 && (
+          <button type="button" onClick={() => setMostrarPedido(true)}
+            className="inline-flex items-center gap-1.5 border border-amber-400 text-amber-800 bg-amber-50 hover:bg-amber-100 text-xs font-bold px-3.5 py-2 rounded-lg">
+            <ShoppingCart size={18} /> Gerar pedido de compra
+          </button>
+        )}
         <button type="button" onClick={() => setFormItem({ ...ITEM_VAZIO })}
           className="inline-flex items-center gap-1.5 bg-marca-600 hover:bg-marca-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">
           <Plus size={19} /> Novo material
         </button>
+        </div>
       </div>
 
       {erro && (
@@ -262,6 +286,10 @@ export default function EstoquePage() {
         </table>
       </div>
 
+      {mostrarPedido && (
+        <PedidoCompra itens={itens} fornecedores={fornecedores} onFechar={() => setMostrarPedido(false)} />
+      )}
+
       {formItem && (
         <Modal titulo={formItem.id ? 'Editar material' : 'Novo material'} onFechar={() => setFormItem(null)}>
           <form onSubmit={salvarItem} className="space-y-3">
@@ -306,7 +334,11 @@ export default function EstoquePage() {
               </div>
               <div className="col-span-2">
                 <label htmlFor="estoque-fornecedor" className={labelCls}>Fornecedor</label>
-                <input id="estoque-fornecedor" className={inputCls} value={formItem.fornecedor ?? ''} onChange={(e) => setFormItem({ ...formItem, fornecedor: e.target.value })} />
+                <select id="estoque-fornecedor" className={inputCls} value={formItem.fornecedor_id ?? ''} onChange={(e) => setFormItem({ ...formItem, fornecedor_id: e.target.value || null })}>
+                  <option value="">— Sem fornecedor —</option>
+                  {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+                </select>
+                <p className="text-[12px] text-slate-500 mt-1">Não está na lista? <Link href="/fornecedores" className="underline text-marca-700">Cadastre o fornecedor</Link>.</p>
               </div>
             </div>
             <label className="inline-flex items-center gap-2 text-xs text-slate-700">
@@ -358,7 +390,14 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
   const [quantidade, setQuantidade] = useState(tipo === 'AJUSTE' ? String(item.quantidade) : '');
   const [motivo, setMotivo] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [lancarConta, setLancarConta] = useState(false);
+  const [valorCompra, setValorCompra] = useState('');
+  const [vencimento, setVencimento] = useState(() => new Date(Date.now() + 30 * 864e5).toLocaleDateString('en-CA'));
+  const [jaPago, setJaPago] = useState(false);
   const qtd = Number(quantidade.replace(',', '.')) || 0;
+  // Sugestão: custo unitário × quantidade, até a pessoa digitar o valor da nota.
+  const valorSugerido = item.custo_unitario ? Math.round(Number(item.custo_unitario) * qtd * 100) / 100 : 0;
+  const valorFinal = Number(valorCompra.replace(',', '.')) || valorSugerido;
   const saldoFinal = tipo === 'ENTRADA' ? Number(item.quantidade) + qtd : tipo === 'SAIDA' ? Number(item.quantidade) - qtd : qtd;
 
   async function salvar(e: React.FormEvent) {
@@ -373,8 +412,26 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
       motivo: motivo.trim() || null,
       criado_por: await emailUsuarioAtual(),
     });
+    if (error) {
+      setSalvando(false);
+      return avisar.erro('Erro ao registrar: ' + error.message);
+    }
+    if (tipo === 'ENTRADA' && lancarConta && valorFinal > 0) {
+      const { error: erroConta } = await supabase.from('financeiro_lancamentos').insert({
+        tipo: 'DESPESA',
+        categoria: 'Materiais / Dental',
+        descricao: `Compra: ${item.nome}${motivo.trim() ? ` (${motivo.trim()})` : ''}`,
+        valor: valorFinal,
+        forma_pagamento: 'PIX',
+        status: jaPago ? 'PAGO' : 'PENDENTE',
+        data_vencimento: vencimento,
+        fornecedor_id: item.fornecedor_id || null,
+        criado_por: await emailUsuarioAtual(),
+      });
+      if (erroConta) avisar.erro('A entrada foi registrada, mas a despesa não: ' + erroConta.message);
+      else avisar.sucesso('Entrada registrada e despesa lançada no financeiro.');
+    }
     setSalvando(false);
-    if (error) return avisar.erro('Erro ao registrar: ' + error.message);
     onSalvo();
   }
 
@@ -391,6 +448,30 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
           <input id="estoque-campo" className={inputCls} value={motivo} onChange={(e) => setMotivo(e.target.value)}
             placeholder={tipo === 'SAIDA' ? 'Ex.: uso em atendimento, vencido, quebra...' : ''} />
         </div>
+        {tipo === 'ENTRADA' && (
+          <div className="border border-slate-200 rounded-lg p-3 space-y-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+              <input type="checkbox" checked={lancarConta} onChange={(e) => setLancarConta(e.target.checked)} />
+              Lançar esta compra como despesa no financeiro
+            </label>
+            {lancarConta && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="estoque-valor-compra" className={labelCls}>Valor da compra (R$)</label>
+                  <input id="estoque-valor-compra" inputMode="decimal" className={inputCls} placeholder={valorSugerido ? String(valorSugerido) : ''} value={valorCompra} onChange={(e) => setValorCompra(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="estoque-vencimento" className={labelCls}>{jaPago ? 'Data do pagamento' : 'Vencimento'}</label>
+                  <input id="estoque-vencimento" type="date" className={inputCls} value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
+                </div>
+                <label className="col-span-2 flex items-center gap-2 text-xs text-slate-600">
+                  <input type="checkbox" checked={jaPago} onChange={(e) => setJaPago(e.target.checked)} /> Já foi pago
+                </label>
+                {!item.fornecedor_id && <p className="col-span-2 text-[12px] text-slate-500">Dica: escolha o fornecedor no cadastro do material para somar nos totais dele.</p>}
+              </div>
+            )}
+          </div>
+        )}
         <p className="text-xs text-slate-600">Saldo após o registro: <strong className={saldoFinal < 0 ? 'text-rose-700' : ''}>{fmtQtd(saldoFinal)} {item.unidade}</strong></p>
         <button type="submit" disabled={salvando} className="w-full bg-marca-600 hover:bg-marca-700 text-white py-2.5 rounded-lg text-xs font-bold disabled:opacity-50">
           {salvando ? 'Registrando...' : 'Registrar'}

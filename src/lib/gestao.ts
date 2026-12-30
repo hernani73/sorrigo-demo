@@ -237,6 +237,7 @@ export interface EstoqueItem {
   quantidade_minima: number;
   custo_unitario?: number | null;
   fornecedor?: string | null;
+  fornecedor_id?: string | null;
   validade?: string | null;
   ativo: boolean;
 }
