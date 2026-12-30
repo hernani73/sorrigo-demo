@@ -1,13 +1,14 @@
 'use client';
 
+import { Carregando } from '@/components/ui/Carregando';
 import { Identificacao } from '@/components/legal/Identificacao';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { estadoAcesso } from '@/lib/clinica';
-import { DEMO_EMAIL, DEMO_SENHA, MODO_DEMO, ROTA_INICIAL } from '@/lib/demo';
+import { DEMO_EMAIL, DEMO_SENHA, ENTRADA_AUTOMATICA, MODO_DEMO, rotaInicial } from '@/lib/demo';
 import { estadoDoisFatores, ROTA_VERIFICACAO } from '@/lib/doisFatores';
 import { marcarAtividade } from '@/lib/inatividade';
 import { Lock, Mail, LogIn, Eye, EyeOff, CalendarHeart, Smile, ShieldCheck } from 'lucide-react';
@@ -50,8 +51,7 @@ export default function LoginPage() {
 
   // Novas contas da equipe são criadas pelo administrador no Supabase
   // (Authentication → Users) e recebem o papel em public.user_roles.
-  async function handleAutenticacao(e: React.FormEvent) {
-    e.preventDefault();
+  async function entrar(): Promise<boolean> {
     setLoading(true);
     setMensagem(null);
 
@@ -63,7 +63,7 @@ export default function LoginPage() {
     if (error || !data.user) {
       setLoading(false);
       setMensagem({ tipo: 'erro', texto: 'E-mail ou senha incorretos.' });
-      return;
+      return false;
     }
 
     const estado = await estadoAcesso();
@@ -71,7 +71,7 @@ export default function LoginPage() {
       await supabase.auth.signOut();
       setLoading(false);
       setMensagem({ tipo: 'erro', texto: MSG_NEGADO });
-      return;
+      return false;
     }
 
     marcarAtividade();
@@ -79,15 +79,50 @@ export default function LoginPage() {
     if (estado === 'bloqueado') {
       // Equipe de clínica com trial vencido / assinatura suspensa.
       router.push('/assinatura');
-      return;
+      return true;
     }
     // Segundo fator: código do aplicativo autenticador (ou o cadastro dele, na primeira vez).
     if ((await estadoDoisFatores()) !== 'ok') {
       router.push(ROTA_VERIFICACAO);
-      return;
+      return true;
     }
-    router.push(ROTA_INICIAL);
+    router.push(rotaInicial());
     router.refresh();
+    return true;
+  }
+
+  function handleAutenticacao(e: React.FormEvent) {
+    e.preventDefault();
+    void entrar();
+  }
+
+  // Demonstração: entra sem pedir login. Se algo falhar, mostra o formulário já preenchido.
+  const [abrindoDemo, setAbrindoDemo] = useState(ENTRADA_AUTOMATICA && !acessoNegado);
+  const tentou = useRef(false);
+  useEffect(() => {
+    if (!abrindoDemo || tentou.current) return;
+    tentou.current = true;
+    entrar()
+      .then((entrou) => {
+        if (!entrou) setAbrindoDemo(false);
+      })
+      .catch((erro) => {
+        console.error('Demonstração: entrada automática falhou', erro);
+        setLoading(false);
+        setMensagem({ tipo: 'erro', texto: 'Não foi possível abrir a demonstração. Toque em "Entrar" para tentar de novo.' });
+        setAbrindoDemo(false);
+      });
+    // Uma única tentativa, ao abrir a página.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (abrindoDemo) {
+    return (
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center gap-6 bg-white p-4">
+        <Image src="/marca/logo.svg" alt="SorriGo — Gestão Odontológica" width={952} height={300} className="h-16 w-auto" priority />
+        <Carregando texto="Abrindo a demonstração..." className="text-sm text-slate-500" />
+      </div>
+    );
   }
 
   return (

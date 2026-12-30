@@ -9,7 +9,7 @@ import { SaidaPorInatividade } from './SaidaPorInatividade';
 import { precisaTrocarSenha, ROTA_NOVA_SENHA } from '@/lib/primeiroAcesso';
 import { ehRotaPublica } from '@/lib/publico';
 import { Carregando } from '@/components/ui/Carregando';
-import { ROTA_INICIAL } from '@/lib/demo';
+import { rotaInicial } from '@/lib/demo';
 
 // Rotas que aparecem sem o gate normal do gerenciador:
 // login, cadastro de clínica nova, a tela de assinatura (para quem está bloqueado) e a
@@ -65,7 +65,7 @@ function GuardiaoSessao({ children }: { children: React.ReactNode }) {
           return;
         }
         setAutenticado(true);
-        if (isPaginaLogin) router.replace(ROTA_INICIAL);
+        if (isPaginaLogin) router.replace(rotaInicial());
         return;
       }
 

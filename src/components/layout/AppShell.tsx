@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { MODO_DEMO, SITE_SORRIGO } from '@/lib/demo';
 import { ehRotaPublica } from '@/lib/publico';
 import { planoAtual, type Plano } from '@/lib/planos';
 import { BuscaGlobal } from './BuscaGlobal';
@@ -443,6 +444,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const flutuando = sobreMenu && !fixado;
 
   async function sair() {
+    // Na demo a entrada é automática: sair leva à página do SorriGo.
+    if (MODO_DEMO) {
+      window.location.assign(SITE_SORRIGO);
+      return;
+    }
     await supabase.auth.signOut();
     router.push('/login');
   }
