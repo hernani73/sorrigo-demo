@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Copy, Mail, MessageCircle, ShoppingCart } from 'lucide-react';
+import { Copy, Mail, MessageCircle, ShoppingCart, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { avisar } from '@/lib/avisos';
 import { Modal as Janela } from '@/components/ui/Modal';
@@ -67,13 +67,18 @@ export function PedidoCompra({
   return (
     <Janela onFechar={onFechar} rotulo="Pedido de compra" className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div className="bg-white w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92vh] overflow-y-auto">
-        <div className="px-5 py-3.5 border-b">
-          <h2 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-            <ShoppingCart size={18} /> Pedido de compra — {total} {total === 1 ? 'material' : 'materiais'} abaixo do mínimo
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            As quantidades são sugeridas (repor até o dobro do mínimo). Ajuste e envie ao fornecedor.
-          </p>
+        <div className="px-5 py-3.5 border-b flex items-start justify-between gap-3 sticky top-0 bg-white z-10">
+          <div>
+            <h2 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <ShoppingCart size={18} /> Pedido de compra — {total} {total === 1 ? 'material' : 'materiais'} abaixo do mínimo
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              As quantidades são sugeridas (repor até o dobro do mínimo). Ajuste e envie ao fornecedor.
+            </p>
+          </div>
+          <button type="button" onClick={onFechar} aria-label="Fechar pedido de compra" className="p-1 text-slate-400 hover:text-slate-700">
+            <X size={22} aria-hidden="true" />
+          </button>
         </div>
         <div className="p-5 space-y-5">
           {grupos.length === 0 && <p className="text-sm text-slate-500">Nada abaixo do mínimo. Tudo em dia.</p>}
@@ -140,6 +145,11 @@ export function PedidoCompra({
               </section>
             );
           })}
+          <div className="flex justify-end pt-1">
+            <button type="button" onClick={onFechar} className="px-4 py-2 text-xs font-bold rounded-lg border border-slate-300 text-slate-700">
+              Fechar
+            </button>
+          </div>
         </div>
       </div>
     </Janela>
