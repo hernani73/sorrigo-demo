@@ -4,11 +4,26 @@
 
 export const MODO_DEMO = process.env.NEXT_PUBLIC_DEMO === 'true';
 
-/** Primeira tela depois de entrar. Na demo é o CRM: a agenda fica vazia no fim de semana. */
-export const ROTA_INICIAL = MODO_DEMO ? '/crm' : '/agenda';
+/**
+ * Primeira tela depois de entrar: a agenda. Na demo, sábado e domingo abrem no CRM,
+ * porque os dados fictícios não têm consultas no fim de semana.
+ */
+export function rotaInicial(agora = new Date(), demo = MODO_DEMO): '/agenda' | '/crm' {
+  const dia = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'America/Sao_Paulo' }).format(agora);
+  return demo && (dia === 'Sat' || dia === 'Sun') ? '/crm' : '/agenda';
+}
 
 export const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL || 'demo@sorrigo.com.br';
 export const DEMO_SENHA = process.env.NEXT_PUBLIC_DEMO_SENHA || '';
+
+/**
+ * A demo entra sozinha: o usuário e a senha são fictícios e fixos. O formulário só
+ * aparece se a entrada automática falhar.
+ */
+export const ENTRADA_AUTOMATICA = MODO_DEMO && DEMO_SENHA !== '';
+
+/** Para onde vai quem clica em "Sair" na demo. */
+export const SITE_SORRIGO = 'https://www.sorrigo.com.br/';
 
 /** Link do WhatsApp. Na demo, sem número: abre só a mensagem para escolher o contato. */
 export function urlWhatsApp(numero: string, mensagem = ''): string {

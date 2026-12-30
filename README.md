@@ -12,12 +12,12 @@ e desenvolvedor, e usado todos os dias no próprio consultório. Este repositór
 **versão de demonstração**: o código é o mesmo do sistema em produção, rodando num
 banco separado com **dados 100% fictícios**.
 
-**▶ Demo: [sorrigodemo.vercel.app](https://sorrigodemo.vercel.app)** — o login de demonstração já vem preenchido.
+**▶ Demo: [sorrigodemo.vercel.app](https://sorrigodemo.vercel.app)** — abre direto no sistema, sem login.
 
 ## Demonstração
 
 Com `NEXT_PUBLIC_DEMO=true`, o sistema mostra o selo "Demonstração · dados fictícios",
-preenche o login de demonstração e **não contata ninguém**: e-mails não saem
+entra sozinho com o usuário de demonstração (sem pedir login) e **não contata ninguém**: e-mails não saem
 (`src/lib/enviar-email.ts`) e os links de WhatsApp abrem sem destinatário
 (`src/lib/demo.ts`).
 
@@ -39,7 +39,8 @@ Quem já tinha a demonstração antes das várias clínicas roda **uma vez** o
 tabelas e **recria os dados fictícios**.
 
 Para restaurar os dados a qualquer momento: `SELECT public.demo_popular();` no SQL
-Editor (o fim do arquivo mostra como agendar isso todo dia com `pg_cron`).
+Editor. Para a demonstração amanhecer sempre com a agenda do dia, rode **uma vez**
+[`supabase/demo/agendar-restauracao.sql`](supabase/demo/agendar-restauracao.sql).
 `setup-demo.sql` é gerado por `supabase/demo/montar-sql.sh` a partir de
 `00_base.sql`, das migrations e de `90_dados_demo.sql`.
 
