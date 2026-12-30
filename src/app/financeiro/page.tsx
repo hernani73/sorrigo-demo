@@ -94,6 +94,17 @@ export default function FinanceiroPage() {
   const [formaPagamento, setFormaPagamento] = useState('PIX');
   const [status, setStatus] = useState<'PAGO' | 'PENDENTE'>('PAGO');
   const [dataVencimento, setDataVencimento] = useState(hojeIso);
+  const [fornecedorId, setFornecedorId] = useState('');
+  const [fornecedoresAtivos, setFornecedoresAtivos] = useState<{ id: string; nome: string }[]>([]);
+  useEffect(() => {
+    if (!modalAberto || tipo !== 'DESPESA') return;
+    supabase
+      .from('fornecedores')
+      .select('id, nome')
+      .eq('ativo', true)
+      .order('nome', { ascending: true })
+      .then(({ data }) => setFornecedoresAtivos((data as { id: string; nome: string }[]) ?? []));
+  }, [modalAberto, tipo]);
 
   // Lançamentos guardados entre telas (src/lib/cacheConsultas.ts): voltar ao Financeiro é
   // instantâneo e a lista se atualiza ao voltar para a aba do navegador.
@@ -131,6 +142,7 @@ export default function FinanceiroPage() {
         forma_pagamento: formaPagamento,
         status,
         data_vencimento: dataVencimento,
+        fornecedor_id: tipo === 'DESPESA' && fornecedorId ? fornecedorId : null,
       })
     );
 
@@ -144,6 +156,7 @@ export default function FinanceiroPage() {
     setDescricao('');
     setValor('');
     setPacienteId('');
+    setFornecedorId('');
     setModalAberto(false);
     carregarDados();
   }
@@ -581,6 +594,24 @@ export default function FinanceiroPage() {
                       <option key={p.id} value={p.id}>
                         {p.nome}
                       </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {tipo === 'DESPESA' && (
+                <div>
+                  <label htmlFor="financeiro-fornecedor" className="block text-sm font-medium text-slate-700 mb-1">
+                    Fornecedor (opcional)
+                  </label>
+                  <select id="financeiro-fornecedor"
+                    value={fornecedorId}
+                    onChange={(e) => setFornecedorId(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
+                  >
+                    <option value="">Sem fornecedor</option>
+                    {fornecedoresAtivos.map((f) => (
+                      <option key={f.id} value={f.id}>{f.nome}</option>
                     ))}
                   </select>
                 </div>

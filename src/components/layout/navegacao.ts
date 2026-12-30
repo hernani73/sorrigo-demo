@@ -1,4 +1,5 @@
 import {
+  Truck,
   CalendarDays,
   LayoutDashboard,
   Users,
@@ -61,6 +62,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
       { href: '/financeiro', rotulo: 'Financeiro', descricao: 'Receitas, despesas e recebimentos', icone: Wallet, sinonimos: 'caixa contas pagamentos', recurso: 'financeiro' },
       { href: '/comissoes', rotulo: 'Comissões', descricao: 'Repasse aos profissionais', icone: Percent, sinonimos: 'repasse dentistas', recurso: 'comissoes' },
       { href: '/estoque', rotulo: 'Estoque', descricao: 'Materiais e insumos', icone: Package, sinonimos: 'materiais produtos', recurso: 'estoque' },
+      { href: '/fornecedores', rotulo: 'Fornecedores', descricao: 'Quem vende para o consultório', icone: Truck, sinonimos: 'compras pedido distribuidor depósito', recurso: 'estoque' },
       { href: '/relatorios', rotulo: 'Relatórios', descricao: 'Exportar em Excel e PDF', icone: FileBarChart, sinonimos: 'excel pdf exportar', recurso: 'relatorios' },
     ],
   },
