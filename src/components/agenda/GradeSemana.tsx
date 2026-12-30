@@ -59,7 +59,7 @@ function CartaoCompacto({
   const compromisso = ehCompromisso(item);
   const desmarcado = item.status === 'DESMARCADO';
   const horaFim = minutosParaHora(horaParaMinutos(item.hora_inicio) + (item.duracao_minutos || 30));
-  const procedimento = item.procedimento.replace('COMPROMISSO • ', '');
+  const procedimento = (item.procedimento ?? '').replace('COMPROMISSO • ', '');
   const situacao = compromisso ? 'Compromisso' : ROTULO_STATUS_AGENDAMENTO[item.status];
   const corStatus = compromisso
     ? 'bg-slate-700'

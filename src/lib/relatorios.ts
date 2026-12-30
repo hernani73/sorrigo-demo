@@ -1120,7 +1120,7 @@ const agendamentos: DefinicaoRelatorio = {
             data: i.data,
             hora: i.hora_inicio?.slice(0, 5),
             duracao: num(i.duracao_minutos) || null,
-            motivo: i.procedimento.replace(/^COMPROMISSO\s*•\s*/, ''),
+            motivo: (i.procedimento ?? '').replace(/^COMPROMISSO\s*•\s*/, ''),
             profissional: i.prestador,
             unidade: i.unidade,
           })),

@@ -449,7 +449,7 @@ export default function PainelPage() {
                     a.paciente_nome
                   )}
                 </span>
-                <span className="text-slate-500">{a.procedimento.replace('COMPROMISSO • ', '')}</span>
+                <span className="text-slate-500">{(a.procedimento ?? '').replace('COMPROMISSO • ', '')}</span>
                 <span className="text-slate-500">{a.prestador}</span>
                 <span
                   className={`font-bold px-1.5 py-0.5 rounded border text-[12px] ${

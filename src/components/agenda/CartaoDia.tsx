@@ -33,7 +33,7 @@ function resumo(item: Agendamento) {
     compromisso: (item.procedimento ?? '').startsWith('COMPROMISSO'),
     desmarcado: item.status === 'DESMARCADO',
     horario: `${inicio}–${minutosParaHora(horaParaMinutos(inicio) + (item.duracao_minutos || 30))}`,
-    servico: item.procedimento.replace('COMPROMISSO • ', ''),
+    servico: (item.procedimento ?? '').replace('COMPROMISSO • ', ''),
   };
 }
 
