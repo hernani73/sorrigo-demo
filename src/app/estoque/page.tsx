@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { unidadeDaQuantidade } from '@/lib/unidades';
 import { PedidoCompra } from '@/components/estoque/PedidoCompra';
 import type { Fornecedor } from '@/lib/fornecedores';
 import { supabase } from '@/lib/supabase';
@@ -266,7 +267,7 @@ export default function EstoquePage() {
                     <td className="px-4 py-2.5 text-slate-600">{i.fornecedor || '—'}</td>
                     <td className={`px-4 py-2.5 text-right font-extrabold ${baixo ? 'text-amber-700' : 'text-slate-800'}`}>
                       {baixo && <AlertTriangle size={15} className="inline mr-1 -mt-0.5" />}
-                      {fmtQtd(i.quantidade)} {i.unidade}
+                      {fmtQtd(i.quantidade)} {unidadeDaQuantidade(i.quantidade, i.unidade)}
                     </td>
                     <td className="px-4 py-2.5 text-right text-slate-600">{fmtQtd(i.quantidade_minima)}</td>
                     <td className="px-4 py-2.5 text-right text-slate-600">{i.custo_unitario != null ? moeda(i.custo_unitario) : '—'}</td>
@@ -438,7 +439,7 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
   return (
     <Modal titulo={`${TITULO_MOVIMENTO[tipo]} — ${item.nome}`} onFechar={onFechar}>
       <form onSubmit={salvar} className="space-y-3">
-        <p className="text-xs text-slate-500">Saldo atual: <strong>{fmtQtd(item.quantidade)} {item.unidade}</strong></p>
+        <p className="text-xs text-slate-500">Saldo atual: <strong>{fmtQtd(item.quantidade)} {unidadeDaQuantidade(item.quantidade, item.unidade)}</strong></p>
         <div>
           <label htmlFor="estoque-quantidade" className={labelCls}>{tipo === 'AJUSTE' ? `Saldo contado (${item.unidade})` : `Quantidade (${item.unidade})`}</label>
           <input id="estoque-quantidade" autoFocus required type="number" min={0} step="0.01" className={inputCls} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
@@ -472,7 +473,7 @@ function ModalMovimento({ item, tipo, onFechar, onSalvo }: { item: EstoqueItem; 
             )}
           </div>
         )}
-        <p className="text-xs text-slate-600">Saldo após o registro: <strong className={saldoFinal < 0 ? 'text-rose-700' : ''}>{fmtQtd(saldoFinal)} {item.unidade}</strong></p>
+        <p className="text-xs text-slate-600">Saldo após o registro: <strong className={saldoFinal < 0 ? 'text-rose-700' : ''}>{fmtQtd(saldoFinal)} {unidadeDaQuantidade(saldoFinal, item.unidade)}</strong></p>
         <button type="submit" disabled={salvando} className="w-full bg-marca-600 hover:bg-marca-700 text-white py-2.5 rounded-lg text-xs font-bold disabled:opacity-50">
           {salvando ? 'Registrando...' : 'Registrar'}
         </button>
@@ -513,7 +514,7 @@ function ModalHistorico({ item, onFechar }: { item: EstoqueItem; onFechar: () =>
               <div>
                 <div className="font-bold text-slate-700">
                   {m.tipo === 'ENTRADA' ? '+ ' : m.tipo === 'SAIDA' ? '− ' : '= '}
-                  {fmtQtd(m.quantidade)} {item.unidade}
+                  {fmtQtd(m.quantidade)} {unidadeDaQuantidade(m.quantidade, item.unidade)}
                   <span className="ml-2 font-normal text-slate-500">{m.tipo === 'AJUSTE' ? 'Ajuste' : m.tipo === 'ENTRADA' ? 'Entrada' : 'Saída'}</span>
                 </div>
                 {m.motivo && <div className="text-slate-600">{m.motivo}</div>}
