@@ -191,7 +191,7 @@ export function CartaoAgendamento({
           )}
           {!ehCompromisso && <SeloConfirmacao item={item} />}
           <span className="text-slate-700">
-            | {item.procedimento.replace('COMPROMISSO • ', '')} ({item.duracao_minutos} min)
+            | {(item.procedimento ?? '').replace('COMPROMISSO • ', '')} ({item.duracao_minutos} min)
           </span>
           <span className="text-[12px] font-semibold bg-white/70 px-1.5 py-0.5 rounded text-slate-700">
             {item.prestador}
