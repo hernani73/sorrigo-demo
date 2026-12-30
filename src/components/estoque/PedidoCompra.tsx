@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { unidadeDaQuantidade } from '@/lib/unidades';
 import { Copy, Mail, MessageCircle, ShoppingCart, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { avisar } from '@/lib/avisos';
@@ -137,7 +138,7 @@ export function PedidoCompra({
                           value={l.quantidade}
                           onChange={(e) => mudarQuantidade(gi, li, e.target.value)}
                         />
-                        <span className="text-xs text-slate-500 w-8">{l.unidade}</span>
+                        <span className="text-xs text-slate-500 w-14">{unidadeDaQuantidade(l.quantidade, l.unidade)}</span>
                       </span>
                     </li>
                   ))}

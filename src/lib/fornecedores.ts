@@ -1,5 +1,6 @@
 // Regras do cadastro de fornecedores e do pedido de compra (sem banco, para poder ser testado).
 import { formatarTelefoneWhatsApp } from '@/lib/agenda';
+import { unidadeDaQuantidade } from '@/lib/unidades';
 
 export interface Fornecedor {
   id: string;
@@ -109,7 +110,7 @@ const fmtQtd = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractio
 
 /** Texto do pedido (sem preços): pede disponibilidade, valor e prazo de entrega. */
 export function mensagemPedido(grupo: GrupoPedido, clinica: string): string {
-  const linhas = grupo.linhas.filter((l) => l.quantidade > 0).map((l) => `- ${fmtQtd(l.quantidade)} ${l.unidade} de ${l.nome}`);
+  const linhas = grupo.linhas.filter((l) => l.quantidade > 0).map((l) => `- ${fmtQtd(l.quantidade)} ${unidadeDaQuantidade(l.quantidade, l.unidade)} de ${l.nome}`);
   const contato = grupo.fornecedor?.contato?.trim();
   return [
     contato ? `Olá, ${contato}! Aqui é da ${clinica}.` : `Olá! Aqui é da ${clinica}.`,
