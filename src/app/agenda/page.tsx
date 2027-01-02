@@ -399,14 +399,6 @@ export default function AgendaPage() {
 
         <button
           type="button"
-          onClick={() => setFilaWhatsApp('lembretes')}
-          className="inline-flex items-center gap-1 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-bold px-3.5 py-2 rounded-lg transition"
-        >
-          <MessageCircle size={18} /> WhatsApp do dia
-        </button>
-
-        <button
-          type="button"
           onClick={() => abrirNovoHorario('09:00')}
           className="inline-flex items-center gap-1 bg-marca-600 hover:bg-marca-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg shadow-xs transition"
         >
@@ -463,6 +455,13 @@ export default function AgendaPage() {
           </h2>
 
           <div className="flex items-center gap-2 ml-auto w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setFilaWhatsApp('lembretes')}
+              className="inline-flex shrink-0 items-center gap-1 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-bold px-3 py-1.5 rounded-lg transition"
+            >
+              <MessageCircle size={18} /> WhatsApp do dia
+            </button>
             <div className="relative flex-1 sm:w-56">
               <Search size={18} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
