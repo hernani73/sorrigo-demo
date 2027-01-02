@@ -32,10 +32,12 @@ import {
   Plus,
   Search,
   Filter,
+  MessageCircle,
 } from 'lucide-react';
 import { avisar, confirmar } from '@/lib/avisos';
 import { Carregando } from '@/components/ui/Carregando';
 import { ErroConsulta } from '@/components/ui/ErroConsulta';
+import { FilaWhatsApp } from '@/components/agenda/FilaWhatsApp';
 
 const SEM_AGENDAMENTOS: Agendamento[] = [];
 const chaveAgenda = (inicio: string, fim: string) => `agenda:${inicio}|${fim}`;
@@ -202,6 +204,7 @@ export default function AgendaPage() {
   }
 
   const acoes = useAcoesAgendamento(carregarAgendamentos, clinica);
+  const [filaWhatsApp, setFilaWhatsApp] = useState<'lembretes' | 'avaliacoes' | null>(null);
 
   async function alterarDuracao(item: Agendamento, duracao: number) {
     const pausaNova = ocupaHorario(item) ? pausaPara(item.prestador, item.data, item.hora_inicio.slice(0, 5), duracao) : null;
@@ -392,6 +395,14 @@ export default function AgendaPage() {
         >
           <Filter size={18} className="text-marca-700" />
           {filtrosMobileAbertos ? 'Ocultar Calendário' : 'Calendário e Filtros'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilaWhatsApp('lembretes')}
+          className="inline-flex items-center gap-1 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-bold px-3.5 py-2 rounded-lg transition"
+        >
+          <MessageCircle size={18} /> WhatsApp do dia
         </button>
 
         <button
@@ -625,6 +636,16 @@ export default function AgendaPage() {
             setEscolha(null);
             moverOuCopiar(item, alvo, copiar);
           }}
+        />
+      )}
+      {filaWhatsApp && (
+        <FilaWhatsApp
+          inicial={filaWhatsApp}
+          linkAvaliacao={acoes.linkAvaliacao}
+          onEnviarLembrete={async (item) => acoes.onWhatsApp(item)}
+          onPedirAvaliacao={acoes.onPedirAvaliacao}
+          onFechar={() => setFilaWhatsApp(null)}
+          onMudou={carregarAgendamentos}
         />
       )}
       {modalAberto && (

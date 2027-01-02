@@ -58,6 +58,7 @@ export interface Agendamento {
   confirmacao_token?: string | null;
   lembrete_enviado_em?: string | null;
   lembrete_canal?: string | null;
+  avaliacao_pedida_em?: string | null;
   confirmado_em?: string | null;
   /** 'PACIENTE' (pelo link) ou 'EQUIPE'. */
   confirmado_por?: string | null;
