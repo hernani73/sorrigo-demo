@@ -4,6 +4,7 @@ import { useConsulta } from '@/lib/cacheConsultas';
 export interface ClinicaAtual {
   nome: string;
   principal: boolean;
+  linkAvaliacao?: string;
 }
 
 async function buscarClinicaAtual(): Promise<ClinicaAtual | null> {

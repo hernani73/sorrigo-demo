@@ -19,7 +19,7 @@ import { avisar, confirmar } from '@/lib/avisos';
  */
 export function useAcoesAgendamento(
   recarregar: () => void,
-  clinica: { nome: string; principal?: boolean } | null | undefined
+  clinica: { nome: string; principal?: boolean; linkAvaliacao?: string } | null | undefined
 ) {
   async function enviarLembreteWhatsApp(item: Agendamento) {
     const telBruto = item.pacientes?.telefone;
@@ -43,11 +43,16 @@ export function useAcoesAgendamento(
     recarregar();
   }
 
-  function pedirAvaliacaoWhatsApp(item: Agendamento) {
+  // Link da própria clínica; a clínica principal ainda cai no link configurado no servidor.
+  const linkAvaliacao = clinica?.linkAvaliacao || (clinica?.principal ? LINK_AVALIACAO_GOOGLE : '');
+
+  async function pedirAvaliacaoWhatsApp(item: Agendamento) {
     const telFormatado = formatarTelefoneWhatsApp(item.pacientes?.telefone ?? '');
-    if (!telFormatado || !clinica) return;
-    const mensagem = mensagemAvaliacao(item, clinica.nome, LINK_AVALIACAO_GOOGLE);
+    if (!telFormatado || !clinica || !linkAvaliacao) return;
+    const mensagem = mensagemAvaliacao(item, clinica.nome, linkAvaliacao);
     abrirWhatsApp(urlWhatsApp(telFormatado, mensagem));
+    // Marca para não pedir duas vezes. Sem a migration 20270108 a coluna não existe: o erro é ignorado.
+    await supabase.from('agendamentos').update({ avaliacao_pedida_em: new Date().toISOString() }).eq('id', item.id);
   }
 
   async function enviarLembreteEmail(item: Agendamento) {
@@ -95,8 +100,9 @@ export function useAcoesAgendamento(
   return {
     onWhatsApp: enviarLembreteWhatsApp,
     onEmail: enviarLembreteEmail,
-    // Só aparece na clínica principal e com o link de avaliação configurado.
-    onPedirAvaliacao: LINK_AVALIACAO_GOOGLE && clinica?.principal ? pedirAvaliacaoWhatsApp : undefined,
+    // Só aparece com o link de avaliação configurado (em WhatsApp do dia > Pedir avaliação).
+    onPedirAvaliacao: linkAvaliacao ? pedirAvaliacaoWhatsApp : undefined,
+    linkAvaliacao,
     onAlterarStatus: alterarStatus,
     onExcluir: excluirAgendamento,
   };
